@@ -642,10 +642,11 @@ mod tests {
         assert_eq!(
             advertised,
             [
-                "google-ai-plan/gemini-3.5-flash-lite",
                 "google-ai-plan/gemini-4-carbon",
                 "google-ai-plan/gemini-4-hydrogen",
                 "google-ai-plan/gemini-4-neon",
+                "google-ai-plan/gemini-pro-orchestrator-carbon",
+                "google-ai-plan/gemini-pro-orchestrator-neon",
             ],
             "listed sorted"
         );
@@ -653,7 +654,7 @@ mod tests {
             "google-ai-plan/gemini-4-neon[1m]",
             // Not listed: the prefix still routes, and Google's answer for a
             // model outside the plan is explained by the provider.
-            "google-ai-plan/gemini-4-argon",
+            "google-ai-plan/gemini-9-unreleased",
             "google-ai-plan/",
         ]) {
             assert_eq!(

@@ -396,7 +396,7 @@ mod tests {
     }
 
     fn zero_limit_body() -> String {
-        json!({"error":{"message":"Rate limit exceeded for model gemini-4-argon (limit: 0 tokens per day)"}})
+        json!({"error":{"message":"Rate limit exceeded for model gemini-9-unreleased (limit: 0 tokens per day)"}})
             .to_string()
     }
 
@@ -493,7 +493,7 @@ mod tests {
         assert_eq!(
             error.message,
             format!(
-                "429 Rate limit exceeded for model gemini-4-argon (limit: 0 tokens per day) {hint}"
+                "429 Rate limit exceeded for model gemini-9-unreleased (limit: 0 tokens per day) {hint}"
             )
         );
         assert!(!error.should_retry);
@@ -550,16 +550,16 @@ mod tests {
 
     #[test]
     fn models_outside_the_plan_are_reported() {
-        let body = json!({"error":{"message":"Model gemini-4-argon is not supported for per-user quota requests.","code":"invalid_request"}}).to_string();
+        let body = json!({"error":{"message":"Model gemini-9-unreleased is not supported for per-user quota requests.","code":"invalid_request"}}).to_string();
         let error = classify_error(
             StatusCode::BAD_REQUEST,
             &HeaderMap::new(),
             &body,
-            "gemini-4-argon",
+            "gemini-9-unreleased",
         );
         assert_eq!(
             error.message,
-            "400 Model gemini-4-argon is not supported for per-user quota requests. gemini-4-argon is not available on the Google AI Ultra plan. Choose another model."
+            "400 Model gemini-9-unreleased is not supported for per-user quota requests. gemini-9-unreleased is not available on the Google AI Ultra plan. Choose another model."
         );
         assert_eq!(
             (error.status, error.kind),

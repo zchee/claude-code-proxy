@@ -896,19 +896,76 @@ mod tests {
             ("gemini-4-carbon", None, Some("enabled"), "HIGH", true),
             ("gemini-4-neon", None, Some("adaptive"), "HIGH", true),
             ("gemini-4-neon", None, None, "LOW", false),
-            ("gemini-3.5-flash-lite", None, Some("enabled"), "HIGH", true),
             ("gemini-4-carbon", Some("medium"), None, "MEDIUM", false),
-            ("gemini-3.5-flash-lite", None, None, "MINIMAL", false),
-            ("gemini-3.5-flash-lite", Some("low"), None, "LOW", false),
+            // The orchestrators accept one level, so every effort sends HIGH.
+            ("gemini-pro-orchestrator-carbon", None, None, "HIGH", false),
             (
-                "gemini-3.5-flash-lite",
-                Some("xhigh"),
+                "gemini-pro-orchestrator-carbon",
+                Some("low"),
+                None,
+                "HIGH",
+                false,
+            ),
+            (
+                "gemini-pro-orchestrator-carbon",
+                Some("max"),
                 Some("enabled"),
                 "HIGH",
                 true,
             ),
+            ("gemini-pro-orchestrator", Some("low"), None, "HIGH", false),
+            ("gemini-pro-orchestrator-neon", None, None, "HIGH", false),
+            (
+                "gemini-pro-orchestrator-neon",
+                Some("low"),
+                None,
+                "HIGH",
+                false,
+            ),
+            (
+                "gemini-pro-orchestrator-neon",
+                Some("medium"),
+                Some("adaptive"),
+                "HIGH",
+                true,
+            ),
+            (
+                "gemini-pro-orchestrator-neon",
+                Some("xhigh"),
+                Some("disabled"),
+                "HIGH",
+                false,
+            ),
+            // A model outside the list gets the Low..High range, including
+            // the three Google knows that the list leaves out.
+            ("gemini-9-unreleased", None, None, "LOW", false),
+            ("gemini-9-unreleased", Some("medium"), None, "MEDIUM", false),
+            (
+                "gemini-9-unreleased",
+                Some("max"),
+                Some("enabled"),
+                "HIGH",
+                true,
+            ),
+            ("gemini-3.5-flash-lite", None, None, "LOW", false),
+            ("gemini-3.5-flash-lite", None, Some("enabled"), "HIGH", true),
             ("gemini-4-argon", Some("xhigh"), None, "HIGH", false),
             ("gemini-4-argon", None, None, "LOW", false),
+            ("gemini-pro-orchestrator-argon", None, None, "LOW", false),
+            (
+                "gemini-pro-orchestrator-argon",
+                Some("medium"),
+                None,
+                "MEDIUM",
+                false,
+            ),
+            (
+                "gemini-pro-orchestrator-argon",
+                None,
+                Some("enabled"),
+                "HIGH",
+                true,
+            ),
         ];
         for (model, effort, thinking, level, emit_thinking) in tests {
             let mut body = json!({"messages":[{"role":"user","content":"hi"}]});
@@ -928,6 +985,46 @@ mod tests {
             );
             assert_eq!(prepared.emit_thinking, emit_thinking, "{case}");
         }
+    }
+
+    #[test]
+    fn the_wire_model_is_the_upstream_id_of_the_requested_name() {
+        let tests = [
+            ("gemini-4-hydrogen", "gemini-4-hydrogen"),
+            ("gemini-pro-orchestrator-carbon", "gemini-pro-orchestrator"),
+            ("gemini-pro-orchestrator", "gemini-pro-orchestrator"),
+            (
+                "gemini-pro-orchestrator-neon",
+                "gemini-pro-orchestrator-neon",
+            ),
+            ("gemini-9-unreleased", "gemini-9-unreleased"),
+        ];
+        for (requested, upstream) in tests {
+            let wire = wire_for(
+                requested,
+                json!({"messages":[{"role":"user","content":"hi"}]}),
+            );
+            assert_eq!(wire["model"], json!(upstream), "{requested}");
+        }
+    }
+
+    #[test]
+    fn a_listed_alias_replays_the_signature_of_its_upstream_id() {
+        // The envelope records the upstream ID, so a thought signed while the
+        // client used Google's ID is replayed under the listed name.
+        let wire = wire_for(
+            "gemini-pro-orchestrator-carbon",
+            replay(json!({
+                "type":"thinking",
+                "thinking":"Read the file first.",
+                "signature":envelope("gemini-pro-orchestrator", SIG)
+            })),
+        );
+        assert_eq!(
+            wire["request"]["contents"][1]["parts"][0]["thoughtSignature"],
+            json!(SIG),
+            "{wire}"
+        );
     }
 
     #[test]
