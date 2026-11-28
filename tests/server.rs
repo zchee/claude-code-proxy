@@ -2644,4 +2644,56 @@ mod google_ai_plan {
             assert_eq!(body["requestType"], "agent", "{body}");
         }
     }
+
+    #[tokio::test]
+    async fn a_listed_name_with_another_upstream_id_is_echoed_per_route() {
+        let (registry, bodies) = registry().await;
+        let listed = "google-ai-plan/gemini-pro-orchestrator-carbon";
+        // The OpenAI-compatible routes name the model the provider resolved:
+        // the prefix and the ID sent to Google, which selects the same model.
+        let resolved = "google-ai-plan/gemini-pro-orchestrator";
+        let tests = [
+            (
+                "/v1/chat/completions",
+                json!({"model": listed, "messages": [{"role": "user", "content": "Say ok"}]}),
+            ),
+            (
+                "/v1/chat/completions",
+                json!({"model": listed, "stream": true, "messages": [{"role": "user", "content": "Say ok"}]}),
+            ),
+            ("/v1/responses", json!({"model": listed, "input": "Say ok"})),
+            (
+                "/v1/responses",
+                json!({"model": listed, "stream": true, "input": "Say ok"}),
+            ),
+        ];
+        for (uri, request) in tests {
+            let case = format!("{uri} stream={}", request["stream"]);
+            let (status, body) =
+                post_json(app_with_options(registry.clone(), None, true), uri, request).await;
+            assert_eq!(status, StatusCode::OK, "{case}: {body}");
+            assert!(
+                body.contains(&format!(r#""model":"{resolved}""#)),
+                "{case}: {body}"
+            );
+            assert!(!body.contains(listed), "{case}: {body}");
+        }
+
+        // /v1/messages echoes the name the client sent.
+        let (status, body) = post_json(
+            app_with_options(registry.clone(), None, true),
+            "/v1/messages",
+            json!({"model": listed, "max_tokens": 64, "messages": [{"role": "user", "content": "Say ok"}]}),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        let value: Value = serde_json::from_str(&body).unwrap();
+        assert_eq!(value["model"], listed, "{body}");
+
+        let sent = bodies.lock().unwrap().clone();
+        assert_eq!(sent.len(), 5, "{sent:?}");
+        for body in sent {
+            assert_eq!(body["model"], "gemini-pro-orchestrator", "{body}");
+        }
+    }
 }

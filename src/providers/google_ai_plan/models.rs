@@ -1,19 +1,22 @@
 //! The models of the Google AI Ultra plan and the thinking levels each one
 //! accepts.
 //!
-//! The plan has no model list endpoint, so the list is fixed. The bare
-//! Gemini IDs already route to the Vertex AI provider, so every name of this
-//! provider carries [`MODEL_PREFIX`].
+//! The proxy keeps a fixed list and does not query Cloud Code PA's model
+//! list. The bare Gemini IDs already route to the Vertex AI provider, so
+//! every name of this provider carries [`MODEL_PREFIX`].
 
 use serde::Serialize;
 
 /// Prefix that routes a model name to this provider.
 pub const MODEL_PREFIX: &str = "google-ai-plan/";
 
-/// Context window of every plan model, in tokens.
+/// Context window of every listed model, in tokens, as Google's model list
+/// gives it. Google's Antigravity documentation gives Gemini 4 Neon up to
+/// 512K tokens.
 pub const CONTEXT_WINDOW_TOKENS: u64 = 1_048_576;
 
-/// Largest output of every plan model, in tokens.
+/// The cap the proxy puts on a request's output tokens: a larger
+/// `max_tokens` is sent as this value.
 pub const MAX_OUTPUT_TOKENS: u32 = 65_536;
 
 /// Longest model ID accepted after the prefix. The ID is sent in the body
@@ -30,7 +33,8 @@ const MAX_MODEL_ID_BYTES: usize = 256;
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize)]
 #[serde(rename_all = "lowercase")]
 pub enum ThinkingLevel {
-    /// Minimal.
+    /// Minimal: what a request with no effort and thinking off asks for. No
+    /// listed model accepts it, so it is raised to the model's lowest level.
     Minimal,
     /// Low.
     Low,
@@ -43,8 +47,8 @@ pub enum ThinkingLevel {
     Xhigh,
 }
 
-/// The inclusive range of thinking levels a model accepts. None of the plan
-/// models can turn thinking off.
+/// The inclusive range of thinking levels a model accepts. The proxy sends a
+/// level from this range with every request, so thinking is never turned off.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ThinkingRange {
     /// The lowest accepted level.
@@ -72,50 +76,84 @@ const LOW_TO_XHIGH: ThinkingRange = ThinkingRange {
     max: ThinkingLevel::Xhigh,
 };
 
-/// Gemini 4 Carbon, and any model outside the list.
+/// Gemini 4 Carbon and any model outside the list.
 const LOW_TO_HIGH: ThinkingRange = ThinkingRange {
     min: ThinkingLevel::Low,
     max: ThinkingLevel::High,
 };
 
-/// Gemini 3.5 Flash-Lite.
-const MINIMAL_TO_HIGH: ThinkingRange = ThinkingRange {
-    min: ThinkingLevel::Minimal,
+/// The Carbon orchestrator: every effort is sent as `HIGH`. Google's model
+/// list gives each orchestrator one thinking level and no level variants,
+/// and for this one that level is high.
+const HIGH_ONLY: ThinkingRange = ThinkingRange {
+    min: ThinkingLevel::High,
     max: ThinkingLevel::High,
+};
+
+/// The Neon orchestrator: every effort asks for [`ThinkingLevel::Xhigh`],
+/// which is sent as `HIGH`. Google's model list gives each orchestrator one
+/// thinking level and no level variants, and for this one that level is
+/// extra high.
+const XHIGH_ONLY: ThinkingRange = ThinkingRange {
+    min: ThinkingLevel::Xhigh,
+    max: ThinkingLevel::Xhigh,
 };
 
 /// A model the plan includes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ModelSpec {
-    /// The model ID sent as `model` in the Cloud Code PA request.
+    /// The ID the proxy lists, after [`MODEL_PREFIX`].
     pub id: &'static str,
+    /// The model ID sent as `model` in the Cloud Code PA request and recorded
+    /// in signature envelopes. It equals `id` unless the proxy lists the
+    /// model under another name; a request may name either.
+    pub upstream_id: &'static str,
     /// The display name.
     pub display_name: &'static str,
     /// The thinking levels the model accepts.
     pub thinking: ThinkingRange,
 }
 
-/// The models of the Google AI Ultra plan.
+/// The listed models: the Gemini 4 models and the Orchestrator, with its
+/// Carbon and Neon variants, that the reasoning-model table of Google's
+/// Antigravity documentation gives for the Google AI Ultra plan, without
+/// Gemini 4 Argon, which that table marks for removal, and without the
+/// Orchestrator built on it.
 pub const MODELS: &[ModelSpec] = &[
     ModelSpec {
         id: "gemini-4-hydrogen",
+        upstream_id: "gemini-4-hydrogen",
         display_name: "Gemini 4 Hydrogen",
         thinking: LOW_TO_XHIGH,
     },
     ModelSpec {
         id: "gemini-4-neon",
+        upstream_id: "gemini-4-neon",
         display_name: "Gemini 4 Neon",
         thinking: LOW_TO_XHIGH,
     },
     ModelSpec {
         id: "gemini-4-carbon",
+        upstream_id: "gemini-4-carbon",
         display_name: "Gemini 4 Carbon",
         thinking: LOW_TO_HIGH,
     },
+    // Google's model list describes an Orchestrator as the named model that
+    // may hand routine steps to Gemini 4 Hydrogen. The proxy sends the ID as
+    // the model of one request and runs no second model itself. Google's ID
+    // for the Carbon orchestrator carries no model name, so the proxy lists
+    // it with one.
     ModelSpec {
-        id: "gemini-3.5-flash-lite",
-        display_name: "Gemini 3.5 Flash-Lite",
-        thinking: MINIMAL_TO_HIGH,
+        id: "gemini-pro-orchestrator-carbon",
+        upstream_id: "gemini-pro-orchestrator",
+        display_name: "Orchestrator (Carbon)",
+        thinking: HIGH_ONLY,
+    },
+    ModelSpec {
+        id: "gemini-pro-orchestrator-neon",
+        upstream_id: "gemini-pro-orchestrator-neon",
+        display_name: "Orchestrator (Neon)",
+        thinking: XHIGH_ONLY,
     },
 ];
 
@@ -126,7 +164,8 @@ pub struct ResolvedModel {
     pub upstream_model: String,
     /// The thinking levels the model accepts.
     pub thinking: ThinkingRange,
-    /// Whether the ID is in [`MODELS`].
+    /// Whether the ID names a model in [`MODELS`], by its listed ID or its
+    /// upstream ID.
     pub registered: bool,
 }
 
@@ -168,9 +207,12 @@ pub fn advertised_models() -> Vec<String> {
 
 /// Resolves a requested name such as `google-ai-plan/gemini-4-neon`.
 ///
-/// A prefixed ID outside [`MODELS`] is still resolved, with the levels
-/// `low..high` that every Gemini 4 model accepts: Google answers for it, and
-/// the error classifier explains a model the plan does not include.
+/// The ID after the prefix matches a model in [`MODELS`] by its listed ID or
+/// by its upstream ID, so Google's own ID selects the same model as the name
+/// the proxy lists. A prefixed ID outside [`MODELS`] is still resolved, with
+/// the levels `low..high` that every Gemini 4 model accepts: Google answers
+/// for it, and the error classifier explains a model the plan does not
+/// include.
 ///
 /// # Errors
 ///
@@ -197,11 +239,20 @@ pub fn resolve(requested: &str) -> Result<ResolvedModel, ModelError> {
             requested: requested.to_string(),
         });
     }
-    let spec = MODELS.iter().find(|model| model.id == id);
-    Ok(ResolvedModel {
-        upstream_model: id.to_string(),
-        thinking: spec.map_or(LOW_TO_HIGH, |model| model.thinking),
-        registered: spec.is_some(),
+    let spec = MODELS
+        .iter()
+        .find(|model| model.id == id || model.upstream_id == id);
+    Ok(match spec {
+        Some(model) => ResolvedModel {
+            upstream_model: model.upstream_id.to_string(),
+            thinking: model.thinking,
+            registered: true,
+        },
+        None => ResolvedModel {
+            upstream_model: id.to_string(),
+            thinking: LOW_TO_HIGH,
+            registered: false,
+        },
     })
 }
 
@@ -210,14 +261,15 @@ mod tests {
     use super::*;
 
     #[test]
-    fn advertised_models_are_the_four_prefixed_plan_models() {
+    fn advertised_models_are_the_prefixed_listed_ids() {
         assert_eq!(
             advertised_models(),
             vec![
                 "google-ai-plan/gemini-4-hydrogen",
                 "google-ai-plan/gemini-4-neon",
                 "google-ai-plan/gemini-4-carbon",
-                "google-ai-plan/gemini-3.5-flash-lite",
+                "google-ai-plan/gemini-pro-orchestrator-carbon",
+                "google-ai-plan/gemini-pro-orchestrator-neon",
             ]
         );
         for name in advertised_models() {
@@ -229,24 +281,107 @@ mod tests {
     #[test]
     fn each_model_resolves_to_its_documented_thinking_levels() {
         use ThinkingLevel::*;
+        // (requested name, upstream model, min, max, registered)
         let tests = [
-            ("google-ai-plan/gemini-4-hydrogen", Low, Xhigh, true),
-            ("google-ai-plan/gemini-4-neon", Low, Xhigh, true),
-            ("google-ai-plan/gemini-4-carbon", Low, High, true),
-            ("google-ai-plan/gemini-3.5-flash-lite", Minimal, High, true),
-            ("google-ai-plan/gemini-4-argon", Low, High, false),
+            (
+                "google-ai-plan/gemini-4-hydrogen",
+                "gemini-4-hydrogen",
+                Low,
+                Xhigh,
+                true,
+            ),
+            (
+                "google-ai-plan/gemini-4-neon",
+                "gemini-4-neon",
+                Low,
+                Xhigh,
+                true,
+            ),
+            (
+                "google-ai-plan/gemini-4-carbon",
+                "gemini-4-carbon",
+                Low,
+                High,
+                true,
+            ),
+            (
+                "google-ai-plan/gemini-pro-orchestrator-carbon",
+                "gemini-pro-orchestrator",
+                High,
+                High,
+                true,
+            ),
+            // Google's own ID for the Carbon orchestrator selects the same
+            // model as the listed name.
+            (
+                "google-ai-plan/gemini-pro-orchestrator",
+                "gemini-pro-orchestrator",
+                High,
+                High,
+                true,
+            ),
+            (
+                "google-ai-plan/gemini-pro-orchestrator-neon",
+                "gemini-pro-orchestrator-neon",
+                Xhigh,
+                Xhigh,
+                true,
+            ),
+            // IDs outside the list, including three Google knows, are sent
+            // with the Low..High range.
+            (
+                "google-ai-plan/gemini-pro-orchestrator-argon",
+                "gemini-pro-orchestrator-argon",
+                Low,
+                High,
+                false,
+            ),
+            (
+                "google-ai-plan/gemini-4-argon",
+                "gemini-4-argon",
+                Low,
+                High,
+                false,
+            ),
+            (
+                "google-ai-plan/gemini-3.5-flash-lite",
+                "gemini-3.5-flash-lite",
+                Low,
+                High,
+                false,
+            ),
+            (
+                "google-ai-plan/gemini-9-unreleased",
+                "gemini-9-unreleased",
+                Low,
+                High,
+                false,
+            ),
         ];
-        for (name, min, max, registered) in tests {
+        for (name, upstream_model, min, max, registered) in tests {
             let model = resolve(name).unwrap_or_else(|error| panic!("{name}: {error}"));
             assert_eq!(
                 model,
                 ResolvedModel {
-                    upstream_model: name.trim_start_matches(MODEL_PREFIX).to_string(),
+                    upstream_model: upstream_model.to_string(),
                     thinking: ThinkingRange { min, max },
                     registered,
                 },
                 "{name}"
             );
+        }
+    }
+
+    #[test]
+    fn each_listed_and_upstream_id_names_one_model() {
+        for model in MODELS {
+            for name in [model.id, model.upstream_id] {
+                let matches = MODELS
+                    .iter()
+                    .filter(|other| other.id == name || other.upstream_id == name)
+                    .count();
+                assert_eq!(matches, 1, "{name} names {matches} models");
+            }
         }
     }
 
@@ -257,7 +392,8 @@ mod tests {
         let tests = [
             (LOW_TO_XHIGH, [Low, Low, Medium, High, Xhigh]),
             (LOW_TO_HIGH, [Low, Low, Medium, High, High]),
-            (MINIMAL_TO_HIGH, [Minimal, Low, Medium, High, High]),
+            (HIGH_ONLY, [High, High, High, High, High]),
+            (XHIGH_ONLY, [Xhigh, Xhigh, Xhigh, Xhigh, Xhigh]),
         ];
         for (range, expected) in tests {
             for (level, want) in all.into_iter().zip(expected) {
