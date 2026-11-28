@@ -7,9 +7,13 @@ description: Release notes for claude-code-proxy.
 
 - Google AI Ultra subscribers can use Gemini on their plan's quota as
   `google-ai-plan/gemini-4-hydrogen`, `google-ai-plan/gemini-4-neon`,
-  `google-ai-plan/gemini-4-carbon`, and `google-ai-plan/gemini-3.5-flash-lite`.
-  Cloud Code PA supports tools and image input; `xhigh` and `max` both send
-  `HIGH`. Sign in with `claude-code-proxy google-ai-plan auth login` or reuse
+  `google-ai-plan/gemini-4-carbon`,
+  `google-ai-plan/gemini-pro-orchestrator-carbon`, and
+  `google-ai-plan/gemini-pro-orchestrator-neon`; the Carbon orchestrator is
+  sent to Google as `gemini-pro-orchestrator`, and
+  `google-ai-plan/gemini-pro-orchestrator` selects it too. Cloud Code PA
+  supports tools and image input; `xhigh` and `max` both send `HIGH`. Sign in
+  with `claude-code-proxy google-ai-plan auth login` or reuse
   an existing Antigravity CLI sign-in in the default profile. Older DPoP
   credentials require a fresh login. Proxy logout leaves the native sign-in
   untouched and disables fallback; the next proxy login enables it again when
