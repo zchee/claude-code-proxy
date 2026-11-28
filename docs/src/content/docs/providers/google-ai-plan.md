@@ -1,6 +1,6 @@
 ---
 title: Google AI Ultra plan
-description: Use Gemini on the quota of your own Google AI Ultra subscription with a browser sign-in, the four plan models and their thinking levels, errors, settings, and the OAuth client the sign-in uses.
+description: Use Gemini on the quota of your own Google AI Ultra subscription with a browser sign-in, the listed plan models and their thinking levels, errors, settings, and the OAuth client the sign-in uses.
 ---
 
 Use Gemini on the quota of your own Google AI Ultra subscription. The proxy calls Cloud Code PA at `https://daily-cloudcode-pa.googleapis.com`. If that host is unreachable or returns a 5xx status, the proxy tries `https://cloudcode-pa.googleapis.com` once for that call.
@@ -60,20 +60,23 @@ It does not contact Google. An unreadable or malformed proxy auth file does not 
 
 ## Models
 
-The plan has no model list endpoint, so the proxy lists four models. Every name starts with `google-ai-plan/`, because the bare Gemini IDs route to Vertex AI.
+The proxy lists a fixed set of models: the Gemini 4 models and the Orchestrator, with its Carbon and Neon variants, that the reasoning-model table of [Google's Antigravity documentation](https://antigravity.google/docs/models#reasoning-model) gives for the Google AI Ultra plan, except Gemini 4 Argon and the Orchestrator built on it. It does not query Google's model list. Every name starts with `google-ai-plan/`, because the bare Gemini IDs route to Vertex AI. The ID after the prefix is sent to Google as the model, except where the "Sent to Google as" column below names another ID.
 
-| Model | Upstream thinking levels |
-| --- | --- |
-| `google-ai-plan/gemini-4-hydrogen` | `LOW` to `HIGH` |
-| `google-ai-plan/gemini-4-neon` | `LOW` to `HIGH` |
-| `google-ai-plan/gemini-4-carbon` | `LOW` to `HIGH` |
-| `google-ai-plan/gemini-3.5-flash-lite` | `MINIMAL` to `HIGH` |
+| Model | Upstream thinking levels | Sent to Google as |
+| --- | --- | --- |
+| `google-ai-plan/gemini-4-hydrogen` | `LOW` to `HIGH` | |
+| `google-ai-plan/gemini-4-neon` | `LOW` to `HIGH` | |
+| `google-ai-plan/gemini-4-carbon` | `LOW` to `HIGH` | |
+| `google-ai-plan/gemini-pro-orchestrator-carbon` | `HIGH` only | `gemini-pro-orchestrator`; `google-ai-plan/gemini-pro-orchestrator` selects the same model |
+| `google-ai-plan/gemini-pro-orchestrator-neon` | `HIGH` only | |
 
-Every model has a 1,048,576 token context window and at most 65,536 output tokens. `max_tokens` above 65,536 is lowered to 65,536 (a value above 4,294,967,295 is rejected); without `max_tokens` the proxy sends none and Google uses its default. Claude Code treats unknown model IDs as 200,000 tokens, so set `CLAUDE_CODE_MAX_CONTEXT_TOKENS=1048576` when using them:
+Google's model list describes an Orchestrator as the named model that may hand routine steps to Gemini 4 Hydrogen. For the proxy, each request to an Orchestrator model is one request to that model; the proxy runs no second model. Google's Antigravity documentation marks Gemini 4 Argon for removal on November 30, 2026, so the proxy lists neither Gemini 4 Argon nor `gemini-pro-orchestrator-argon`, the Orchestrator built on it.
+
+Google's model list gives every listed model a 1,048,576 token context window; Google's Antigravity documentation gives Gemini 4 Neon up to 512K tokens. The proxy caps a request's output at 65,536 tokens: `max_tokens` above 65,536 is lowered to 65,536 (a value above 4,294,967,295 is rejected); without `max_tokens` the proxy sends none and Google uses its default. Claude Code treats unknown model IDs as 200,000 tokens, so set `CLAUDE_CODE_MAX_CONTEXT_TOKENS=1048576` when using them, or a lower value for Gemini 4 Neon if Google refuses longer prompts:
 
 ```sh
-ANTHROPIC_MODEL=google-ai-plan/gemini-4-hydrogen \
-ANTHROPIC_SMALL_FAST_MODEL=google-ai-plan/gemini-3.5-flash-lite \
+ANTHROPIC_MODEL=google-ai-plan/gemini-4-carbon \
+ANTHROPIC_SMALL_FAST_MODEL=google-ai-plan/gemini-4-hydrogen \
 CLAUDE_CODE_MAX_CONTEXT_TOKENS=1048576 \
   claude
 ```
@@ -82,7 +85,7 @@ Any other `google-ai-plan/<model-id>` is sent as well, with the levels `low` to 
 
 ## Thinking
 
-None of the models can turn thinking off. Claude Code's `/effort` setting and its thinking setting choose `generationConfig.thinkingConfig.thinkingLevel`, clamped to the model's supported range:
+The proxy sends a thinking level with every request, so thinking is never turned off. Claude Code's `/effort` setting and its thinking setting choose `generationConfig.thinkingConfig.thinkingLevel`, clamped to the model's supported range:
 
 | Claude Code | Requested upstream level before clamping |
 | --- | --- |
@@ -91,9 +94,9 @@ None of the models can turn thinking off. Claude Code's `/effort` setting and it
 | no effort, thinking on | `HIGH` |
 | no effort, thinking off or absent | `MINIMAL` |
 
-For example, with no effort and thinking off, `gemini-4-hydrogen` still receives `LOW`. Thinking is on for any thinking object whose type is not `disabled`; `budget_tokens` is not used.
+No listed model accepts `MINIMAL`, so it is always raised to the model's lowest level: with no effort and thinking off, `gemini-4-hydrogen` receives `LOW`. The Orchestrator models accept one level, so every effort, and no effort, sends `HIGH`; Google's Antigravity documentation says effort is not adjustable for Orchestrator, which has a fixed reasoning budget. Thinking is on for any thinking object whose type is not `disabled`; `budget_tokens` is not used.
 
-Thought summaries appear as Claude Code thinking text only when thinking was on for the request. The proxy can still emit a thinking block to carry a signature when thinking text is off. Claude Code records each block's `signature` field as `ccp:google-ai-plan:v1:<model>:<signature>`; an empty suffix means there is no signature to replay: Google sent none, or the one it sent was over 1 MiB. The proxy attaches a non-empty signature from the same model to the next function call in the replayed history. When there is no signature for the first function call of a model turn, the proxy uses Google's placeholder `skip_thought_signature_validator`. It does not replay signatures from other models or providers.
+Thought summaries appear as Claude Code thinking text only when thinking was on for the request. The proxy can still emit a thinking block to carry a signature when thinking text is off. Claude Code records each block's `signature` field as `ccp:google-ai-plan:v1:<model>:<signature>`, where `<model>` is the ID sent to Google (for the Carbon orchestrator, `gemini-pro-orchestrator`); an empty suffix means there is no signature to replay: Google sent none, or the one it sent was over 1 MiB. The proxy attaches a non-empty signature from the same model to the next function call in the replayed history. When there is no signature for the first function call of a model turn, the proxy uses Google's placeholder `skip_thought_signature_validator`. It does not replay signatures from other models or providers.
 
 ## Requests
 
@@ -157,7 +160,7 @@ For each Cloud Code generation or discovery attempt, the proxy waits at most 10 
 
 ## OpenAI-compatible routes
 
-When the OpenAI routes are enabled, the four models work on `POST /v1/chat/completions` and `POST /v1/responses`, streaming or not. The responses name the model as `google-ai-plan/<model-id>`, so a client that sends the name back reaches this provider again. `reasoning_effort` and `reasoning.effort` choose the thinking level as in [Thinking](#thinking), but these routes return no thinking text and no thought signature. `parallel_tool_calls` is accepted but not enforced.
+When the OpenAI routes are enabled, the listed models work on `POST /v1/chat/completions` and `POST /v1/responses`, streaming or not. The responses name the model as `google-ai-plan/` followed by the ID sent to Google, so a client that sends the name back reaches this provider again; for `google-ai-plan/gemini-pro-orchestrator-carbon` that name is `google-ai-plan/gemini-pro-orchestrator`, which selects the same model. `reasoning_effort` and `reasoning.effort` choose the thinking level as in [Thinking](#thinking), but these routes return no thinking text and no thought signature. `parallel_tool_calls` is accepted but not enforced.
 
 A provider error returned before generation starts gets the status and message `/v1/messages` answers with (see [Errors](#errors)), without `x-should-retry`. An error that arrives inside a stream that has started is a stream error on the streaming routes and a 502 on the non-streaming ones.
 
