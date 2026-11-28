@@ -2200,8 +2200,7 @@ fn store_plan_sign_in(home: &TempDir) -> std::path::PathBuf {
 }
 
 #[test]
-fn models_lists_the_four_google_ai_plan_models_after_vertex()
--> Result<(), Box<dyn std::error::Error>> {
+fn models_lists_the_google_ai_plan_models_after_vertex() -> Result<(), Box<dyn std::error::Error>> {
     let home = TempDir::new()?;
     let output = plan_command(&home, &["models"]).output()?;
     let out = String::from_utf8(output.stdout)?;
@@ -2217,8 +2216,9 @@ fn models_lists_the_four_google_ai_plan_models_after_vertex()
         .unwrap();
     assert_eq!(
         line,
-        "google-ai-plan: google-ai-plan/gemini-3.5-flash-lite, google-ai-plan/gemini-4-carbon, \
-         google-ai-plan/gemini-4-hydrogen, google-ai-plan/gemini-4-neon"
+        "google-ai-plan: google-ai-plan/gemini-4-carbon, google-ai-plan/gemini-4-hydrogen, \
+         google-ai-plan/gemini-4-neon, google-ai-plan/gemini-pro-orchestrator-carbon, \
+         google-ai-plan/gemini-pro-orchestrator-neon"
     );
     Ok(())
 }

@@ -414,7 +414,9 @@ impl<S: AuthStorage<StoredAuth> + 'static> Provider for GoogleAiPlanProvider<S> 
     /// [`ProviderError`]; the caller gets the status and message only. The
     /// resolved model is the prefixed name: the OpenAI-style routes echo it,
     /// and the bare upstream ID would route a client's next request to
-    /// Vertex AI.
+    /// Vertex AI. For a listed name whose upstream ID differs, such as
+    /// `gemini-pro-orchestrator-carbon`, the echoed name carries the upstream
+    /// ID, which [`models::resolve`] maps to the same model.
     async fn generate_anthropic_stream(
         &self,
         mut body: MessagesRequest,
@@ -1435,6 +1437,66 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn a_listed_name_with_another_upstream_id_is_echoed_as_sent() {
+        const LISTED: &str = "google-ai-plan/gemini-pro-orchestrator-carbon";
+        // The server removes the `[1m]` suffix before the provider sees the
+        // name, so the reply echoes the name without it.
+        let tests = [
+            (LISTED, true),
+            (LISTED, false),
+            ("google-ai-plan/gemini-pro-orchestrator-carbon[1m]", true),
+            ("google-ai-plan/gemini-pro-orchestrator-carbon[1m]", false),
+        ];
+        for (requested, stream) in tests {
+            let upstream = fake_upstream(Reply::sse(tool_turn())).await;
+            let mut body = request(stream);
+            body["model"] = json!(requested);
+            let (status, _, body) = post(
+                &app(provider(&upstream.base_url, Some(fresh()))),
+                "/v1/messages",
+                body,
+            )
+            .await;
+            assert_eq!(
+                status,
+                StatusCode::OK,
+                "{requested} stream={stream}: {body}"
+            );
+            let seen = upstream.seen();
+            assert_eq!(seen.len(), 1, "{requested} stream={stream}: {seen:?}");
+            assert_eq!(
+                seen[0].body["model"], "gemini-pro-orchestrator",
+                "{requested} stream={stream}: {}",
+                seen[0].body
+            );
+            let message = if stream {
+                events(&body)[0].1["message"].clone()
+            } else {
+                serde_json::from_str(&body).unwrap()
+            };
+            assert_eq!(
+                message["model"], LISTED,
+                "{requested} stream={stream}: {body}"
+            );
+            let signature = if stream {
+                events(&body)
+                    .iter()
+                    .find_map(|(_, data)| data["delta"]["signature"].as_str().map(str::to_string))
+            } else {
+                message["content"][0]["signature"]
+                    .as_str()
+                    .map(str::to_string)
+            };
+            assert!(
+                signature.is_some_and(|signature| {
+                    signature.starts_with("ccp:google-ai-plan:v1:gemini-pro-orchestrator:")
+                }),
+                "the envelope records the upstream ID, {requested} stream={stream}: {body}"
+            );
+        }
+    }
+
+    #[tokio::test]
     async fn non_streaming_turn_is_one_message_with_the_same_content() {
         let upstream = fake_upstream(Reply::sse(tool_turn())).await;
         let (status, _, body) = post(
@@ -1629,7 +1691,7 @@ mod tests {
         let not_on_plan = google_error(
             429,
             "RESOURCE_EXHAUSTED",
-            "Rate limit exceeded for model gemini-4-argon (limit: 0 tokens per day)",
+            "Rate limit exceeded for model gemini-9-unreleased (limit: 0 tokens per day)",
         );
         // (name, reply, model, status, error type, retry-after, x-should-retry, text)
         type Case = (
@@ -1670,12 +1732,12 @@ mod tests {
             (
                 "model outside the plan: final",
                 Reply::error(429, not_on_plan),
-                "google-ai-plan/gemini-4-argon",
+                "google-ai-plan/gemini-9-unreleased",
                 StatusCode::TOO_MANY_REQUESTS,
                 "rate_limit_error",
                 None,
                 Some("false"),
-                "gemini-4-argon is not available on the Google AI Ultra plan",
+                "gemini-9-unreleased is not available on the Google AI Ultra plan",
             ),
             (
                 "401: sign in again",
