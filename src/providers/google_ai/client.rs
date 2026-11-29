@@ -55,19 +55,6 @@ pub fn endpoint_url(base_url: &str, method_and_query: &str) -> String {
     }
 }
 
-/// The Cloud Code PA platform enum string for the current host OS and CPU
-/// architecture, matching `agy`'s `ClientMetadata.Platform`.
-pub fn platform_enum() -> &'static str {
-    match (std::env::consts::OS, std::env::consts::ARCH) {
-        ("macos", "aarch64") => "DARWIN_ARM64",
-        ("macos", "x86_64") => "DARWIN_AMD64",
-        ("linux", "aarch64") => "LINUX_ARM64",
-        ("linux", "x86_64") => "LINUX_AMD64",
-        ("windows", "x86_64") => "WINDOWS_AMD64",
-        _ => "PLATFORM_UNSPECIFIED",
-    }
-}
-
 /// Why a model call produced no stream to read.
 #[derive(Debug, thiserror::Error)]
 pub enum SendError {
@@ -216,10 +203,10 @@ impl InteractionsClient {
             return Ok(project.clone());
         }
 
+        // The Antigravity CLI sends only ide_type in ClientMetadata; it leaves
+        // plugin_type and platform UNSPECIFIED, which protojson omits. Match it.
         let metadata = json!({
             "ideType": "ANTIGRAVITY",
-            "platform": platform_enum(),
-            "pluginType": "CLOUD_CODE",
         });
         let load_body = json!({
             "metadata": metadata,
@@ -786,6 +773,78 @@ mod tests {
             user_agent: "antigravity/1.104.0".to_string(),
         };
         InteractionsClient::with_client(client_builder().no_proxy().build().unwrap(), &settings)
+    }
+
+    #[tokio::test]
+    async fn discovery_metadata_is_ide_type_only_matching_agy() {
+        use axum::{
+            Router,
+            body::{Body, Bytes},
+            response::Response,
+            routing::post,
+        };
+
+        // Record every discovery request body. The first call (loadCodeAssist)
+        // answers with a tier but no project, forcing the second call
+        // (onboardUser), so both metadata-carrying calls are exercised.
+        let captured = std::sync::Arc::new(std::sync::Mutex::new(Vec::<(String, Value)>::new()));
+        let bodies = std::sync::Arc::new(std::sync::Mutex::new(
+            vec![
+                json!({"currentTier": {"id": "ultra"}}).to_string(),
+                json!({"cloudaicompanionProject": "project-a"}).to_string(),
+            ]
+            .into_iter(),
+        ));
+        let handler_captured = captured.clone();
+        let app = Router::new().route(
+            "/{*path}",
+            post(move |uri: http::Uri, body: Bytes| {
+                let handler_captured = handler_captured.clone();
+                let bodies = bodies.clone();
+                async move {
+                    let value: Value = serde_json::from_slice(&body).unwrap_or(Value::Null);
+                    handler_captured
+                        .lock()
+                        .unwrap()
+                        .push((uri.path().to_string(), value));
+                    let body = bodies
+                        .lock()
+                        .unwrap()
+                        .next()
+                        .unwrap_or_else(|| "{}".to_string());
+                    Response::builder()
+                        .status(StatusCode::OK)
+                        .header(http::header::CONTENT_TYPE, "application/json")
+                        .body(Body::from(body))
+                        .unwrap()
+                }
+            }),
+        );
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        tokio::spawn(async move {
+            axum::serve(listener, app).await.unwrap();
+        });
+        let client = discovery_client(&format!("http://{addr}"));
+
+        let project = client.ensure_project("token", "key", None).await.unwrap();
+        assert_eq!(project, "project-a");
+
+        let calls = captured.lock().unwrap().clone();
+        assert_eq!(calls.len(), 2, "loadCodeAssist then onboardUser: {calls:?}");
+        assert!(calls[0].0.ends_with(":loadCodeAssist"), "{calls:?}");
+        assert!(calls[1].0.ends_with(":onboardUser"), "{calls:?}");
+        // The Antigravity CLI sends ClientMetadata with only ide_type; platform
+        // and plugin_type stay UNSPECIFIED and protojson omits them.
+        for (path, body) in &calls {
+            assert_eq!(
+                body["metadata"],
+                json!({"ideType": "ANTIGRAVITY"}),
+                "{path} metadata must carry ide_type only: {body}"
+            );
+        }
+        // onboardUser still carries the tier id discovered by loadCodeAssist.
+        assert_eq!(calls[1].1["tierId"], json!("ultra"), "{:?}", calls[1]);
     }
 
     #[tokio::test]
