@@ -2318,7 +2318,7 @@ pub fn google_ai_default_user_agent() -> String {
         other => other,
     };
     format!(
-        "antigravity/1.104.0 (aidev_client; os_type={goos}; arch={goarch}; cl=1031513713; auth_method=consumer)"
+        "antigravity/1.104.0 (aidev_client; os_type={goos}; arch={goarch}; cl=1031873201; auth_method=consumer)"
     )
 }
 
