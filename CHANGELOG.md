@@ -17,7 +17,10 @@ description: Release notes for claude-code-proxy.
   requested level, such as `gemini-4-neon-high`; `xhigh` and `max` name the
   `-xhigh` entry, or `-high` for `gemini-4-carbon`, which has none. Cloud
   Code PA supports tools and image input; `xhigh` and `max` both send
-  thinking level `HIGH`. Sign in
+  thinking level `HIGH`. The system prompt is sent as the first part of the
+  first user turn instead of as `systemInstruction`, which Cloud Code PA
+  refuses with a 429 when it holds certain sentences of Claude Code's system
+  prompt. Sign in
   with `claude-code-proxy google-ai-plan auth login` or reuse
   an existing Antigravity CLI sign-in in the default profile. Older DPoP
   credentials require a fresh login. Proxy logout leaves the native sign-in
