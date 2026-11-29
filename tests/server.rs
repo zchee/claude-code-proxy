@@ -2639,7 +2639,7 @@ mod google_ai_plan {
         assert_eq!(sent.len(), 4, "{sent:?}");
         for body in sent {
             assert_eq!(body["project"], "synthetic-project", "{body}");
-            assert_eq!(body["model"], "gemini-4-neon", "{body}");
+            assert_eq!(body["model"], "gemini-4-neon-low", "{body}");
             assert_eq!(body["userAgent"], "antigravity", "{body}");
             assert_eq!(body["requestType"], "agent", "{body}");
         }
@@ -2650,7 +2650,8 @@ mod google_ai_plan {
         let (registry, bodies) = registry().await;
         let listed = "google-ai-plan/gemini-pro-orchestrator-carbon";
         // The OpenAI-compatible routes name the model the provider resolved:
-        // the prefix and the ID sent to Google, which selects the same model.
+        // the prefix and Google's ID for the model, which selects the same
+        // model.
         let resolved = "google-ai-plan/gemini-pro-orchestrator";
         let tests = [
             (
