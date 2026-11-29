@@ -6,12 +6,11 @@ description: Release notes for claude-code-proxy.
 ## Unreleased
 
 - Google AI Ultra subscribers can use Gemini on their plan's quota as
-  `google-ai-plan/gemini-4-hydrogen`, `google-ai-plan/gemini-4-neon`,
-  `google-ai-plan/gemini-4-carbon`,
-  `google-ai-plan/gemini-pro-orchestrator-carbon`, and
-  `google-ai-plan/gemini-pro-orchestrator-neon`; the Carbon orchestrator is
+  `google-ai/gemini-4-hydrogen`, `google-ai/gemini-4-neon`,
+  `google-ai/gemini-4-carbon`, `google-ai/gemini-pro-orchestrator-carbon`, and
+  `google-ai/gemini-pro-orchestrator-neon`; the Carbon orchestrator is
   sent to Google as `gemini-pro-orchestrator`, and
-  `google-ai-plan/gemini-pro-orchestrator` selects it too. Google has one
+  `google-ai/gemini-pro-orchestrator` selects it too. Google has one
   model entry per thinking level for the three Gemini 4 models and answers
   the ID without a level with 404, so each is sent as the entry of the
   requested level, such as `gemini-4-neon-high`; `xhigh` and `max` name the
@@ -21,7 +20,7 @@ description: Release notes for claude-code-proxy.
   first user turn instead of as `systemInstruction`, which Cloud Code PA
   refuses with a 429 when it holds certain sentences of Claude Code's system
   prompt. Sign in
-  with `claude-code-proxy google-ai-plan auth login` or reuse
+  with `claude-code-proxy google-ai auth login` or reuse
   an existing Antigravity CLI sign-in in the default profile. Older DPoP
   credentials require a fresh login. Proxy logout leaves the native sign-in
   untouched and disables fallback; the next proxy login enables it again when
@@ -33,7 +32,7 @@ description: Release notes for claude-code-proxy.
   for models outside the plan carry `x-should-retry: false` on
   `/v1/messages`. Google can restrict the built-in OAuth client at any time.
   See the
-  [Google AI Ultra plan provider page](https://claude-code-proxy.raine.dev/providers/google-ai-plan/).
+  [Google AI Ultra plan provider page](https://claude-code-proxy.raine.dev/providers/google-ai/).
 - When Vertex AI closes a streaming Gemini response before any
   `finishReason`, the proxy now sends the request again, up to twice, instead
   of ending the turn with `Vertex AI stream ended without a finishReason`. It
