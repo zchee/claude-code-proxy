@@ -19,8 +19,8 @@ These calls use a Bearer access token. The discovered project is not a billing p
 Use a Google account with an active Google AI Ultra plan:
 
 ```sh
-claude-code-proxy google-ai-plan auth login
-claude-code-proxy google-ai-plan auth status
+claude-code-proxy google-ai auth login
+claude-code-proxy google-ai auth status
 ```
 
 `login` prints a Google sign-in URL and tries to open it in your browser. Google sends the browser back to a listener the proxy opens on `127.0.0.1`, on a free port. When the browser runs on another machine, the redirect cannot reach that listener: copy the URL the browser ended on from its address bar and paste it into the terminal. The proxy waits up to 10 minutes for the redirect or pasted URL.
@@ -38,14 +38,14 @@ The proxy refreshes the access token when it is within 5 minutes of expiry. Conc
 When Google refuses the refresh token (`invalid_grant` or `unauthorized_client`), requests fail with:
 
 ```text
-Your Google AI Ultra plan sign-in is no longer valid. Run `claude-code-proxy google-ai-plan auth login` to sign in again.
+Your Google AI Ultra plan sign-in is no longer valid. Run `claude-code-proxy google-ai auth login` to sign in again.
 ```
 
-Run `login` again. A running server reads the new sign-in on its next request, without a restart. Older `auth.json` files containing a DPoP-bound sign-in also require `claude-code-proxy google-ai-plan auth login`; the current sign-in does not use DPoP and cannot refresh those tokens.
+Run `login` again. A running server reads the new sign-in on its next request, without a restart. Older `auth.json` files containing a DPoP-bound sign-in also require `claude-code-proxy google-ai auth login`; the current sign-in does not use DPoP and cannot refresh those tokens.
 
 The tokens belong to the OAuth client that issued them. After you switch between the built-in client and your own (see [Use your own client](#use-your-own-client)), requests fail with `The stored Google AI Ultra plan sign-in belongs to a different OAuth client than the one in use.` until you sign in again.
 
-### `google-ai-plan auth status`
+### `google-ai auth status`
 
 `status` reads the stored sign-in and prints:
 
@@ -60,15 +60,15 @@ It does not contact Google. An unreadable or malformed proxy auth file does not 
 
 ## Models
 
-The proxy lists a fixed set of models: the Gemini 4 models and the Orchestrator, with its Carbon and Neon variants, that the reasoning-model table of [Google's Antigravity documentation](https://antigravity.google/docs/models#reasoning-model) gives for the Google AI Ultra plan, except Gemini 4 Argon and the Orchestrator built on it. It does not query Google's model list. Every name starts with `google-ai-plan/`, because the bare Gemini IDs route to Vertex AI.
+The proxy lists a fixed set of models: the Gemini 4 models and the Orchestrator, with its Carbon and Neon variants, that the reasoning-model table of [Google's Antigravity documentation](https://antigravity.google/docs/models#reasoning-model) gives for the Google AI Ultra plan, except Gemini 4 Argon and the Orchestrator built on it. It does not query Google's model list. Every name starts with `google-ai/`, because the bare Gemini IDs route to Vertex AI.
 
 | Model | Upstream thinking levels | Sent to Google as |
 | --- | --- | --- |
-| `google-ai-plan/gemini-4-hydrogen` | `LOW` to `HIGH` | `gemini-4-hydrogen-low`, `-medium`, `-high`, or `-xhigh` |
-| `google-ai-plan/gemini-4-neon` | `LOW` to `HIGH` | `gemini-4-neon-low`, `-medium`, `-high`, or `-xhigh` |
-| `google-ai-plan/gemini-4-carbon` | `LOW` to `HIGH` | `gemini-4-carbon-low`, `-medium`, or `-high` |
-| `google-ai-plan/gemini-pro-orchestrator-carbon` | `HIGH` only | `gemini-pro-orchestrator`; `google-ai-plan/gemini-pro-orchestrator` selects the same model |
-| `google-ai-plan/gemini-pro-orchestrator-neon` | `HIGH` only | `gemini-pro-orchestrator-neon` |
+| `google-ai/gemini-4-hydrogen` | `LOW` to `HIGH` | `gemini-4-hydrogen-low`, `-medium`, `-high`, or `-xhigh` |
+| `google-ai/gemini-4-neon` | `LOW` to `HIGH` | `gemini-4-neon-low`, `-medium`, `-high`, or `-xhigh` |
+| `google-ai/gemini-4-carbon` | `LOW` to `HIGH` | `gemini-4-carbon-low`, `-medium`, or `-high` |
+| `google-ai/gemini-pro-orchestrator-carbon` | `HIGH` only | `gemini-pro-orchestrator`; `google-ai/gemini-pro-orchestrator` selects the same model |
+| `google-ai/gemini-pro-orchestrator-neon` | `HIGH` only | `gemini-pro-orchestrator-neon` |
 
 Google's model list has no entry for a Gemini 4 model alone. It has one entry per thinking level, such as `gemini-4-neon-high`, and Cloud Code PA answers a request for `gemini-4-neon` with `404 Requested entity was not found.` Google's Antigravity CLI works the same way: its [`/effort` command](https://antigravity.google/docs/cli/commands/effort/) switches to the model variant of the chosen level, and offers `xhigh` and `max` only for models that publish that variant. On November 28, 2026 (UTC) the model list had no `-max` entry. So for the three Gemini 4 models the proxy sends the entry of the thinking level the request asks for (see [Thinking](#thinking)): effort `low`, `medium`, and `high` send `-low`, `-medium`, and `-high`, and effort `xhigh` and `max` send `-xhigh`, or `-high` for `gemini-4-carbon`, which has no `-xhigh` entry. An Orchestrator has one entry and one thinking level.
 
@@ -77,13 +77,13 @@ Google's model list describes an Orchestrator as the named model that may hand r
 Google's model list gives every listed model a 1,048,576 token context window; Google's Antigravity documentation gives Gemini 4 Neon up to 512K tokens. The proxy caps a request's output at 65,536 tokens: `max_tokens` above 65,536 is lowered to 65,536 (a value above 4,294,967,295 is rejected); without `max_tokens` the proxy sends none and Google uses its default. Claude Code treats unknown model IDs as 200,000 tokens, so set `CLAUDE_CODE_MAX_CONTEXT_TOKENS=1048576` when using them, or a lower value for Gemini 4 Neon if Google refuses longer prompts:
 
 ```sh
-ANTHROPIC_MODEL=google-ai-plan/gemini-4-carbon \
-ANTHROPIC_SMALL_FAST_MODEL=google-ai-plan/gemini-4-hydrogen \
+ANTHROPIC_MODEL=google-ai/gemini-4-carbon \
+ANTHROPIC_SMALL_FAST_MODEL=google-ai/gemini-4-hydrogen \
 CLAUDE_CODE_MAX_CONTEXT_TOKENS=1048576 \
   claude
 ```
 
-Any other `google-ai-plan/<model-id>` is sent as well, as written and with the levels `low` to `high`, so a model Google adds to the plan works before the proxy lists it. The ID has to be an entry of Google's model list: for a Gemini 4 model that is an ID with its level, such as `google-ai-plan/gemini-4-neon-high`, which the proxy sends unchanged whatever the effort. A model the plan does not include gets Google's answer, explained as in [Errors](#errors). After the proxy removes the `[1m]` suffix (in any case), the ID after the prefix may contain only ASCII letters, digits, `.`, `_`, and `-`, and at most 256 bytes; an ID that does not, and the prefix alone, is rejected with HTTP 400 before the credential is read or an invalid setting is reported.
+Any other `google-ai/<model-id>` is sent as well, as written and with the levels `low` to `high`, so a model Google adds to the plan works before the proxy lists it. The ID has to be an entry of Google's model list: for a Gemini 4 model that is an ID with its level, such as `google-ai/gemini-4-neon-high`, which the proxy sends unchanged whatever the effort. A model the plan does not include gets Google's answer, explained as in [Errors](#errors). After the proxy removes the `[1m]` suffix (in any case), the ID after the prefix may contain only ASCII letters, digits, `.`, `_`, and `-`, and at most 256 bytes; an ID that does not, and the prefix alone, is rejected with HTTP 400 before the credential is read or an invalid setting is reported.
 
 ## Thinking
 
@@ -98,7 +98,7 @@ The proxy sends a thinking level with every request, so thinking is never turned
 
 No listed model accepts `MINIMAL`, so it is always raised to the model's lowest level: with no effort and thinking off, `gemini-4-hydrogen` receives `LOW`. The Orchestrator models accept one level, so every effort, and no effort, sends `HIGH`; Google's Antigravity documentation says effort is not adjustable for Orchestrator, which has a fixed reasoning budget. Thinking is on for any thinking object whose type is not `disabled`; `budget_tokens` is not used.
 
-Thought summaries appear as Claude Code thinking text only when thinking was on for the request. The proxy can still emit a thinking block to carry a signature when thinking text is off. Claude Code records each block's `signature` field as `ccp:google-ai-plan:v1:<model>:<signature>`, where `<model>` is, for a listed model, Google's ID without a thinking level (`gemini-4-neon` whichever `gemini-4-neon-*` entry the request named; for the Carbon orchestrator, `gemini-pro-orchestrator`), so a change of effort keeps a model's signatures, and for an ID outside the list the ID as requested, so `google-ai-plan/gemini-4-neon-high` and `google-ai-plan/gemini-4-neon` do not share signatures; an empty suffix means there is no signature to replay: Google sent none, or the one it sent was over 1 MiB. The proxy attaches a non-empty signature from the same model to the next function call in the replayed history. When there is no signature for the first function call of a model turn, the proxy uses Google's placeholder `skip_thought_signature_validator`. It does not replay signatures from other models or providers.
+Thought summaries appear as Claude Code thinking text only when thinking was on for the request. The proxy can still emit a thinking block to carry a signature when thinking text is off. Claude Code records each block's `signature` field as `ccp:google-ai:v1:<model>:<signature>`, where `<model>` is, for a listed model, Google's ID without a thinking level (`gemini-4-neon` whichever `gemini-4-neon-*` entry the request named; for the Carbon orchestrator, `gemini-pro-orchestrator`), so a change of effort keeps a model's signatures, and for an ID outside the list the ID as requested, so `google-ai/gemini-4-neon-high` and `google-ai/gemini-4-neon` do not share signatures; an empty suffix means there is no signature to replay: Google sent none, or the one it sent was over 1 MiB. The proxy attaches a non-empty signature from the same model to the next function call in the replayed history. When there is no signature for the first function call of a model turn, the proxy uses Google's placeholder `skip_thought_signature_validator`. It does not replay signatures from other models or providers.
 
 ## Requests
 
@@ -129,7 +129,7 @@ The model's `finishReason` determines the Anthropic stop reason:
 | `MAX_TOKENS` | `max_tokens` |
 | Any other value | An error |
 
-After a successful `finishReason`, once the proxy starts waiting for trailing `usageMetadata`, it reads for up to 2 seconds to collect it, for both streaming and buffered replies. It finishes sooner if Google closes the stream. A stream that closes before a `finishReason`, or that carries an upstream error, ends with one Anthropic `error` event and no `message_stop`; a buffered request gets an error status instead (502 for a stream that closed early). Both reply modes reject an upstream frame over 16 MiB and translated content over 16 MiB; a buffered reply also fails when the whole upstream body exceeds 16 MiB, which a stream of many small frames can stay under. The proxy does not resend a call after its stream has started. It logs streaming failures as `google_ai_plan_stream_failed`, with the request ID, model, kind of failure, the error (which can name an upstream error code, block reason, or finish reason), and bytes read, but not Google's error or finish message.
+After a successful `finishReason`, once the proxy starts waiting for trailing `usageMetadata`, it reads for up to 2 seconds to collect it, for both streaming and buffered replies. It finishes sooner if Google closes the stream. A stream that closes before a `finishReason`, or that carries an upstream error, ends with one Anthropic `error` event and no `message_stop`; a buffered request gets an error status instead (502 for a stream that closed early). Both reply modes reject an upstream frame over 16 MiB and translated content over 16 MiB; a buffered reply also fails when the whole upstream body exceeds 16 MiB, which a stream of many small frames can stay under. The proxy does not resend a call after its stream has started. It logs streaming failures as `google_ai_stream_failed`, with the request ID, model, kind of failure, the error (which can name an upstream error code, block reason, or finish reason), and bytes read, but not Google's error or finish message.
 
 Usage comes from `usageMetadata`: `input_tokens` is `promptTokenCount` minus `cachedContentTokenCount`, `cache_read_input_tokens` is `cachedContentTokenCount`, and `output_tokens` is `candidatesTokenCount` plus `thoughtsTokenCount`. The `input_tokens` in `message_start` is the proxy's local estimate, because it is sent before Google reports usage.
 
@@ -142,15 +142,15 @@ A non-2xx response to a Cloud Code generation or discovery call is passed on as 
 | Per-minute limit (429) | 429 `rate_limit_error` with Google's message and `Retry-After` in seconds when available. Claude Code can retry it |
 | Daily limit (429) | 429 `rate_limit_error`, ending `Daily limit reached for <model>: switch to another model or provider.`, with `x-should-retry: false`. Here and in the next row `<model>` is the ID sent to Google, such as `gemini-4-neon-high`. Unless Google's message is worded `reached today's … limit`, the proxy adds a positive delay from `Retry-After` or a usable `RetryInfo.retryDelay` (rounded up to whole seconds, at most one day), when one is present, as `(resets in 5h 18m)` or `(resets in 42m)` |
 | Model not on the plan | Google's status, ending `<model> is not available on the Google AI Ultra plan. Choose another model.`; a 429 carries `x-should-retry: false` |
-| Sign in again (Google 401, or 403 for missing scopes) | 401 `authentication_error` or 403 `permission_error`, ending ``Run `claude-code-proxy google-ai-plan auth login` to sign in again.`` |
+| Sign in again (Google 401, or 403 for missing scopes) | 401 `authentication_error` or 403 `permission_error`, ending ``Run `claude-code-proxy google-ai auth login` to sign in again.`` |
 | Another Google 402 or 403 from a model call, not matched by the sign-in or client rows | 403 `permission_error` with a suggestion to upgrade the plan or switch model or provider. The proxy infers this from the status alone; Google's answer need not be about the plan |
-| Client not allowed (Google 403 `SERVICE_DISABLED`, or `OAuth client is not authorized`) | 403 `permission_error`, ending ``The Google OAuth client this proxy signs in with is not allowed to use the Google AI Ultra plan. Set `CCP_GOOGLE_AI_PLAN_CLIENT_ID` and `CCP_GOOGLE_AI_PLAN_CLIENT_SECRET` to a client Google has approved.`` See [The OAuth client](#the-oauth-client) |
+| Client not allowed (Google 403 `SERVICE_DISABLED`, or `OAuth client is not authorized`) | 403 `permission_error`, ending ``The Google OAuth client this proxy signs in with is not allowed to use the Google AI Ultra plan. Set `CCP_GOOGLE_AI_CLIENT_ID` and `CCP_GOOGLE_AI_CLIENT_SECRET` to a client Google has approved.`` See [The OAuth client](#the-oauth-client) |
 | Any other Google 402 or 403 from project discovery or onboarding | 403 `permission_error` without an upgrade suggestion |
 | Other Google 4xx | Same status, `invalid_request_error` |
 | Invalid, cut off, or incomplete project discovery response | 502 `api_error` |
 | Google 5xx, or no connection | 502 `api_error`; `Google AI Ultra plan is unreachable` when no status arrived |
 | No response headers within 300 seconds, or a successful project discovery body not read within 300 more seconds | 504 `api_error`, saying no response headers arrived in both cases |
-| No usable sign-in (an auth file that cannot be read or parsed counts as none, so an eligible native sign-in is used instead), a sign-in for another client, or a refused refresh token | 401 `authentication_error` naming `claude-code-proxy google-ai-plan auth login` |
+| No usable sign-in (an auth file that cannot be read or parsed counts as none, so an eligible native sign-in is used instead), a sign-in for another client, or a refused refresh token | 401 `authentication_error` naming `claude-code-proxy google-ai auth login` |
 | The token endpoint refused the refresh for another reason | 502 `api_error`, `Google token refresh failed: <status>`, followed by Google's `error` and `error_description` when present (for a reply that is not a JSON object, `HTTP <status>` and the start of the body or a fixed description), with the refresh token and the client secret replaced by `[redacted]` |
 | The token endpoint could not be reached, or its reply could not be read | 502 `api_error`, `Google token request failed:` followed by the connection error |
 | The refreshed sign-in could not be written to the auth file, or another writer replaced the stored sign-in during each of three refreshes of one request and the sign-in stored last still needs refreshing (a fresh one is used; a sign-out gets the 401 above) | 500 `api_error`; the request can be retried |
@@ -164,7 +164,7 @@ For each Cloud Code generation or discovery attempt, the proxy waits at most 10 
 
 ## OpenAI-compatible routes
 
-When the OpenAI routes are enabled, the listed models work on `POST /v1/chat/completions` and `POST /v1/responses`, streaming or not. The responses name the model as `google-ai-plan/` followed by the ID signature envelopes record (see [Thinking](#thinking)), so a client that sends the name back reaches this provider again; for `google-ai-plan/gemini-4-neon` that is the same name, for `google-ai-plan/gemini-pro-orchestrator-carbon` it is `google-ai-plan/gemini-pro-orchestrator`, which selects the same model, and an ID outside the list is named as requested. `reasoning_effort` and `reasoning.effort` choose the thinking level as in [Thinking](#thinking), but these routes return no thinking text and no thought signature. `parallel_tool_calls` is accepted but not enforced.
+When the OpenAI routes are enabled, the listed models work on `POST /v1/chat/completions` and `POST /v1/responses`, streaming or not. The responses name the model as `google-ai/` followed by the ID signature envelopes record (see [Thinking](#thinking)), so a client that sends the name back reaches this provider again; for `google-ai/gemini-4-neon` that is the same name, for `google-ai/gemini-pro-orchestrator-carbon` it is `google-ai/gemini-pro-orchestrator`, which selects the same model, and an ID outside the list is named as requested. `reasoning_effort` and `reasoning.effort` choose the thinking level as in [Thinking](#thinking), but these routes return no thinking text and no thought signature. `parallel_tool_calls` is accepted but not enforced.
 
 A provider error returned before generation starts gets the status and message `/v1/messages` answers with (see [Errors](#errors)), without `x-should-retry`. An error that arrives inside a stream that has started is a stream error on the streaming routes and a 502 on the non-streaming ones.
 
@@ -172,24 +172,24 @@ A provider error returned before generation starts gets the status and message `
 
 | Environment | Config key | Default | Purpose |
 | --- | --- | --- | --- |
-| `CCP_GOOGLE_AI_PLAN_CLIENT_ID` | `googleAiPlan.clientId` | the built-in client | Your own OAuth client ID. Set it together with the secret |
-| `CCP_GOOGLE_AI_PLAN_CLIENT_SECRET` | `googleAiPlan.clientSecret` | the built-in client | Your own OAuth client secret. Set it together with the ID |
-| `CCP_GOOGLE_AI_PLAN_BASE_URL` | `googleAiPlan.baseUrl` | `https://daily-cloudcode-pa.googleapis.com` | The Cloud Code PA base URL. The default has the fallback described above; a different base URL does not |
-| `CCP_GOOGLE_AI_PLAN_USER_AGENT` | `googleAiPlan.userAgent` | Antigravity CLI user agent for the current OS and architecture | The HTTP `User-Agent` on Cloud Code PA calls: 1 to 256 printable ASCII characters |
+| `CCP_GOOGLE_AI_CLIENT_ID` | `googleAi.clientId` | the built-in client | Your own OAuth client ID. Set it together with the secret |
+| `CCP_GOOGLE_AI_CLIENT_SECRET` | `googleAi.clientSecret` | the built-in client | Your own OAuth client secret. Set it together with the ID |
+| `CCP_GOOGLE_AI_BASE_URL` | `googleAi.baseUrl` | `https://daily-cloudcode-pa.googleapis.com` | The Cloud Code PA base URL. The default has the fallback described above; a different base URL does not |
+| `CCP_GOOGLE_AI_USER_AGENT` | `googleAi.userAgent` | Antigravity CLI user agent for the current OS and architecture | The HTTP `User-Agent` on Cloud Code PA calls: 1 to 256 printable ASCII characters |
 
 Environment variables take precedence over `config.json`, one setting at a time, and an empty or blank value counts as not set. The base URL receives the access token, so it must use `https` (plain `http` only for a loopback host) and must not contain a user name, a password, a query, or a fragment. A client ID without a secret, or a secret without an ID, is an error. A `config.json` that cannot be read or parsed, for example because a setting is not a string, is ignored as a whole, and the environment and the defaults apply. A non-empty invalid value, from the environment or from a `config.json` that can be read and parsed, is an error that names the setting, not a fallback to the default:
 
 ```text
-Invalid Google AI Ultra plan setting CCP_GOOGLE_AI_PLAN_BASE_URL: must use https (plain http only for a loopback host)
+Invalid Google AI Ultra plan setting CCP_GOOGLE_AI_BASE_URL: must use https (plain http only for a loopback host)
 ```
 
-The server reads these settings at startup. With an invalid setting the provider is still listed, and every model call whose model name and body are valid fails with a 500 and that message; a malformed request still gets its 400 first. Token counting checks only the model name first, so a body that passes the shared request checks but that a model call would reject gets the 500 there. `google-ai-plan auth login` and `auth status` stop with the message, while `auth logout` works regardless. The `auth` commands read the settings each time they run.
+The server reads these settings at startup. With an invalid setting the provider is still listed, and every model call whose model name and body are valid fails with a 500 and that message; a malformed request still gets its 400 first. Token counting checks only the model name first, so a body that passes the shared request checks but that a model call would reject gets the 500 there. `google-ai auth login` and `auth status` stop with the message, while `auth logout` works regardless. The `auth` commands read the settings each time they run.
 
 ## The OAuth client
 
 The built-in `Desktop app` OAuth client belongs to Google's Antigravity CLI. The proxy uses that client identity but is not the official client. Google controls which clients and accounts can use the service and can restrict access at any time.
 
-When Cloud Code PA answers 403 with `SERVICE_DISABLED` as the `ErrorInfo` reason, or with `OAuth client is not authorized` in its message, and the 403 is not an insufficient-scope error (that check comes first), requests fail with a 403 that ends ``The Google OAuth client this proxy signs in with is not allowed to use the Google AI Ultra plan. Set `CCP_GOOGLE_AI_PLAN_CLIENT_ID` and `CCP_GOOGLE_AI_PLAN_CLIENT_SECRET` to a client Google has approved.`` When the token endpoint refuses a refresh with `unauthorized_client`, requests fail with the 401 in [Signing in again](#signing-in-again) instead.
+When Cloud Code PA answers 403 with `SERVICE_DISABLED` as the `ErrorInfo` reason, or with `OAuth client is not authorized` in its message, and the 403 is not an insufficient-scope error (that check comes first), requests fail with a 403 that ends ``The Google OAuth client this proxy signs in with is not allowed to use the Google AI Ultra plan. Set `CCP_GOOGLE_AI_CLIENT_ID` and `CCP_GOOGLE_AI_CLIENT_SECRET` to a client Google has approved.`` When the token endpoint refuses a refresh with `unauthorized_client`, requests fail with the 401 in [Signing in again](#signing-in-again) instead.
 
 Google treats an installed app's client secret as non-confidential. The sign-in uses the loopback redirect and PKCE; the proxy keeps the client secret out of logs, captures, and `status` output.
 
@@ -200,13 +200,13 @@ Google treats an installed app's client secret as non-confidential. The sign-in 
 
    ```json
    {
-     "googleAiPlan": {
+     "googleAi": {
        "clientId": "YOUR_CLIENT_ID.apps.googleusercontent.com",
        "clientSecret": "YOUR_CLIENT_SECRET"
      }
    }
    ```
 
-3. Sign in again with `claude-code-proxy google-ai-plan auth login`. `status` then prints `OAuth client: configured`.
+3. Sign in again with `claude-code-proxy google-ai auth login`. `status` then prints `OAuth client: configured`.
 
 Tokens from one client do not work with another, so switching clients in either direction needs a new sign-in.
