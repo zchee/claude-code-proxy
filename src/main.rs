@@ -84,7 +84,7 @@ enum Commands {
         command: ProviderGroup,
     },
     /// Manage Google AI Ultra plan authentication
-    GoogleAiPlan {
+    GoogleAi {
         #[command(subcommand)]
         command: ProviderGroup,
     },
@@ -215,7 +215,7 @@ fn main() -> Result<()> {
         Commands::Grok { command } => run_provider_cli("grok", command),
         Commands::Muse { command } => run_provider_cli("muse", command),
         Commands::Vertex { command } => run_provider_cli("vertex", command),
-        Commands::GoogleAiPlan { command } => run_provider_cli("google-ai-plan", command),
+        Commands::GoogleAi { command } => run_provider_cli("google-ai", command),
     }
 }
 
@@ -364,7 +364,7 @@ fn print_models(registry: &Registry, full: bool, catalog_notes: &BTreeMap<String
         "muse",
         "opencode",
         "vertex",
-        "google-ai-plan",
+        "google-ai",
         "cursor",
         "local",
         "lmstudio",

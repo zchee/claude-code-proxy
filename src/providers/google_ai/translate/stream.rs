@@ -1043,7 +1043,7 @@ pub fn accumulate_response(input: &[u8], config: TranslatorConfig) -> Result<Val
 mod tests {
     use super::*;
     use crate::anthropic::sse::parse_sse_events;
-    use crate::providers::google_ai_plan::translate::thought_signature::{
+    use crate::providers::google_ai::translate::thought_signature::{
         ENVELOPE_PREFIX, signature_for_model,
     };
 
@@ -1052,7 +1052,7 @@ mod tests {
     fn config(emit_thinking: bool) -> TranslatorConfig {
         TranslatorConfig {
             message_id: "msg_1".to_string(),
-            model: format!("google-ai-plan/{MODEL}"),
+            model: format!("google-ai/{MODEL}"),
             signature_model: MODEL.to_string(),
             estimated_input_tokens: 42,
             emit_thinking,
@@ -1764,7 +1764,7 @@ mod tests {
             .expect("translates");
         assert!(translator.is_finished());
         assert_eq!(translator.tool_calls(), 1);
-        assert_eq!(translator.model(), "google-ai-plan/gemini-4-hydrogen");
+        assert_eq!(translator.model(), "google-ai/gemini-4-hydrogen");
         assert!(matches!(
             translator.response(),
             Err(StreamError::Malformed(_))

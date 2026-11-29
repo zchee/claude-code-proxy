@@ -2153,13 +2153,13 @@ const PLAN_CLIENT_SECRET: &str = "synthetic-plan-client-secret-41c7";
 /// Variables that would point a Google AI Ultra plan command at the user's
 /// real settings.
 const PLAN_REAL_ENV: &[&str] = &[
-    "CCP_GOOGLE_AI_PLAN_CLIENT_ID",
-    "CCP_GOOGLE_AI_PLAN_CLIENT_SECRET",
-    "CCP_GOOGLE_AI_PLAN_BASE_URL",
-    "CCP_GOOGLE_AI_PLAN_USER_AGENT",
+    "CCP_GOOGLE_AI_CLIENT_ID",
+    "CCP_GOOGLE_AI_CLIENT_SECRET",
+    "CCP_GOOGLE_AI_BASE_URL",
+    "CCP_GOOGLE_AI_USER_AGENT",
 ];
 
-/// A `google-ai-plan` command whose config, state and home directories are
+/// A `google-ai` command whose config, state and home directories are
 /// `home`, with the synthetic OAuth client configured.
 fn plan_command(home: &TempDir, args: &[&str]) -> Command {
     let mut cmd = Command::cargo_bin("claude-code-proxy").unwrap();
@@ -2171,8 +2171,8 @@ fn plan_command(home: &TempDir, args: &[&str]) -> Command {
         .env("USERPROFILE", home.path())
         .env("XDG_STATE_HOME", home.path().join("state"))
         .env("CCP_CONFIG_DIR", home.path().join("config"))
-        .env("CCP_GOOGLE_AI_PLAN_CLIENT_ID", PLAN_CLIENT_ID)
-        .env("CCP_GOOGLE_AI_PLAN_CLIENT_SECRET", PLAN_CLIENT_SECRET)
+        .env("CCP_GOOGLE_AI_CLIENT_ID", PLAN_CLIENT_ID)
+        .env("CCP_GOOGLE_AI_CLIENT_SECRET", PLAN_CLIENT_SECRET)
         .timeout(std::time::Duration::from_secs(60));
     cmd
 }
@@ -2180,7 +2180,7 @@ fn plan_command(home: &TempDir, args: &[&str]) -> Command {
 /// Writes a sign-in whose access token is good for an hour. The DPoP key is
 /// only read by a refresh, which these tests never reach.
 fn store_plan_sign_in(home: &TempDir) -> std::path::PathBuf {
-    let dir = home.path().join("config").join("google-ai-plan");
+    let dir = home.path().join("config").join("google-ai");
     std::fs::create_dir_all(&dir).unwrap();
     let path = dir.join("auth.json");
     let expires_at_ms = std::time::SystemTime::now()
@@ -2200,38 +2200,36 @@ fn store_plan_sign_in(home: &TempDir) -> std::path::PathBuf {
 }
 
 #[test]
-fn models_lists_the_google_ai_plan_models_after_vertex() -> Result<(), Box<dyn std::error::Error>> {
+fn models_lists_the_google_ai_models_after_vertex() -> Result<(), Box<dyn std::error::Error>> {
     let home = TempDir::new()?;
     let output = plan_command(&home, &["models"]).output()?;
     let out = String::from_utf8(output.stdout)?;
     let vertex = out.find("\nvertex:").unwrap_or_else(|| panic!("{out}"));
-    let plan = out
-        .find("\ngoogle-ai-plan:")
-        .unwrap_or_else(|| panic!("{out}"));
+    let plan = out.find("\ngoogle-ai:").unwrap_or_else(|| panic!("{out}"));
     let cursor = out.find("\ncursor:").unwrap_or_else(|| panic!("{out}"));
     assert!(vertex < plan && plan < cursor, "{out}");
     let line = out
         .lines()
-        .find(|line| line.starts_with("google-ai-plan:"))
+        .find(|line| line.starts_with("google-ai:"))
         .unwrap();
     assert_eq!(
         line,
-        "google-ai-plan: google-ai-plan/gemini-4-carbon, google-ai-plan/gemini-4-hydrogen, \
-         google-ai-plan/gemini-4-neon, google-ai-plan/gemini-pro-orchestrator-carbon, \
-         google-ai-plan/gemini-pro-orchestrator-neon"
+        "google-ai: google-ai/gemini-4-carbon, google-ai/gemini-4-hydrogen, \
+         google-ai/gemini-4-neon, google-ai/gemini-pro-orchestrator-carbon, \
+         google-ai/gemini-pro-orchestrator-neon"
     );
     Ok(())
 }
 
 #[test]
-fn help_lists_the_google_ai_plan_command_and_its_auth_actions()
--> Result<(), Box<dyn std::error::Error>> {
+fn help_lists_the_google_ai_command_and_its_auth_actions() -> Result<(), Box<dyn std::error::Error>>
+{
     let home = TempDir::new()?;
     let output = plan_command(&home, &["--help"]).output()?;
     assert!(
         String::from_utf8(output.stdout)?.contains("Manage Google AI Ultra plan authentication")
     );
-    let output = plan_command(&home, &["google-ai-plan", "auth", "--help"]).output()?;
+    let output = plan_command(&home, &["google-ai", "auth", "--help"]).output()?;
     assert!(output.status.success());
     let stdout = String::from_utf8(output.stdout)?;
     for action in ["login", "device", "status", "logout"] {
@@ -2241,10 +2239,9 @@ fn help_lists_the_google_ai_plan_command_and_its_auth_actions()
 }
 
 #[test]
-fn google_ai_plan_auth_status_without_a_sign_in_exits_one() -> Result<(), Box<dyn std::error::Error>>
-{
+fn google_ai_auth_status_without_a_sign_in_exits_one() -> Result<(), Box<dyn std::error::Error>> {
     let home = TempDir::new()?;
-    let output = plan_command(&home, &["google-ai-plan", "auth", "status"]).output()?;
+    let output = plan_command(&home, &["google-ai", "auth", "status"]).output()?;
     let stdout = String::from_utf8(output.stdout)?;
     assert_eq!(output.status.code(), Some(1), "{stdout}");
     assert!(stdout.contains("Not authenticated"), "{stdout}");
@@ -2257,7 +2254,7 @@ fn google_ai_plan_auth_status_without_a_sign_in_exits_one() -> Result<(), Box<dy
 /// regress, the lookup finds that token and stops there, before it reaches
 /// the macOS Keychain.
 #[test]
-fn google_ai_plan_isolated_profile_ignores_a_native_sign_in_under_home()
+fn google_ai_isolated_profile_ignores_a_native_sign_in_under_home()
 -> Result<(), Box<dyn std::error::Error>> {
     const NATIVE_ACCESS: &str = "ya29.synthetic-native-access-token-9d2b";
     const NATIVE_REFRESH: &str = "1//synthetic-native-refresh-token-6c1e";
@@ -2276,7 +2273,7 @@ fn google_ai_plan_isolated_profile_ignores_a_native_sign_in_under_home()
     let profile = home.path().join("config");
     std::fs::create_dir_all(&profile)?;
 
-    let output = plan_command(&home, &["google-ai-plan", "auth", "status"])
+    let output = plan_command(&home, &["google-ai", "auth", "status"])
         .env("CCP_CONFIG_DIR", &profile)
         .output()?;
     let stdout = String::from_utf8(output.stdout)?;
@@ -2289,7 +2286,7 @@ fn google_ai_plan_isolated_profile_ignores_a_native_sign_in_under_home()
             "{synthetic} printed: {stdout}{stderr}"
         );
     }
-    let stored = profile.join("google-ai-plan").join("auth.json");
+    let stored = profile.join("google-ai").join("auth.json");
     assert!(
         !stored.exists(),
         "a credential was written to {}",
@@ -2304,11 +2301,11 @@ fn google_ai_plan_isolated_profile_ignores_a_native_sign_in_under_home()
 }
 
 #[test]
-fn google_ai_plan_auth_status_reports_the_sign_in_without_secrets()
+fn google_ai_auth_status_reports_the_sign_in_without_secrets()
 -> Result<(), Box<dyn std::error::Error>> {
     let home = TempDir::new()?;
     let path = store_plan_sign_in(&home);
-    let output = plan_command(&home, &["google-ai-plan", "auth", "status"]).output()?;
+    let output = plan_command(&home, &["google-ai", "auth", "status"]).output()?;
     let stdout = String::from_utf8(output.stdout)?;
     let stderr = String::from_utf8(output.stderr)?;
     assert!(output.status.success(), "{stdout}{stderr}");
@@ -2330,20 +2327,20 @@ fn google_ai_plan_auth_status_reports_the_sign_in_without_secrets()
         );
     }
 
-    let output = plan_command(&home, &["google-ai-plan", "auth", "logout"]).output()?;
+    let output = plan_command(&home, &["google-ai", "auth", "logout"]).output()?;
     assert!(output.status.success());
     assert!(!path.exists(), "logout removes the credential");
     Ok(())
 }
 
 #[test]
-fn google_ai_plan_auth_logout_on_a_fresh_profile_leaves_the_marker()
+fn google_ai_auth_logout_on_a_fresh_profile_leaves_the_marker()
 -> Result<(), Box<dyn std::error::Error>> {
     let home = TempDir::new()?;
-    let provider_dir = home.path().join("config").join("google-ai-plan");
+    let provider_dir = home.path().join("config").join("google-ai");
     assert!(!provider_dir.exists(), "the profile starts empty");
 
-    let output = plan_command(&home, &["google-ai-plan", "auth", "logout"]).output()?;
+    let output = plan_command(&home, &["google-ai", "auth", "logout"]).output()?;
     let stdout = String::from_utf8(output.stdout)?;
     let stderr = String::from_utf8(output.stderr)?;
     assert!(output.status.success(), "{stdout}{stderr}");
@@ -2352,7 +2349,7 @@ fn google_ai_plan_auth_logout_on_a_fresh_profile_leaves_the_marker()
         "logout writes the marker into a new provider directory: {stdout}{stderr}"
     );
 
-    let output = plan_command(&home, &["google-ai-plan", "auth", "status"]).output()?;
+    let output = plan_command(&home, &["google-ai", "auth", "status"]).output()?;
     let stdout = String::from_utf8(output.stdout)?;
     assert_eq!(output.status.code(), Some(1), "{stdout}");
     assert!(stdout.contains("Not authenticated"), "{stdout}");
@@ -2360,18 +2357,18 @@ fn google_ai_plan_auth_logout_on_a_fresh_profile_leaves_the_marker()
 }
 
 #[test]
-fn google_ai_plan_auth_logout_fails_when_the_marker_cannot_be_written()
+fn google_ai_auth_logout_fails_when_the_marker_cannot_be_written()
 -> Result<(), Box<dyn std::error::Error>> {
     let home = TempDir::new()?;
     // A directory where the marker file belongs.
     let marker = home
         .path()
         .join("config")
-        .join("google-ai-plan")
+        .join("google-ai")
         .join("logged-out");
     std::fs::create_dir_all(marker.join("blocker"))?;
 
-    let output = plan_command(&home, &["google-ai-plan", "auth", "logout"]).output()?;
+    let output = plan_command(&home, &["google-ai", "auth", "logout"]).output()?;
     let stdout = String::from_utf8(output.stdout)?;
     let stderr = String::from_utf8(output.stderr)?;
     println!("stdout: {stdout}\nstderr: {stderr}");
@@ -2382,23 +2379,23 @@ fn google_ai_plan_auth_logout_fails_when_the_marker_cannot_be_written()
 }
 
 #[test]
-fn google_ai_plan_invalid_setting_is_named_by_the_cli() -> Result<(), Box<dyn std::error::Error>> {
+fn google_ai_invalid_setting_is_named_by_the_cli() -> Result<(), Box<dyn std::error::Error>> {
     let home = TempDir::new()?;
     store_plan_sign_in(&home);
-    let output = plan_command(&home, &["google-ai-plan", "auth", "status"])
-        .env("CCP_GOOGLE_AI_PLAN_BASE_URL", "http://10.0.0.1/v1beta")
+    let output = plan_command(&home, &["google-ai", "auth", "status"])
+        .env("CCP_GOOGLE_AI_BASE_URL", "http://10.0.0.1/v1beta")
         .output()?;
     let stdout = String::from_utf8(output.stdout)?;
     assert_eq!(output.status.code(), Some(2), "{stdout}");
     assert!(
-        stdout.contains("Invalid Google AI Ultra plan setting CCP_GOOGLE_AI_PLAN_BASE_URL"),
+        stdout.contains("Invalid Google AI Ultra plan setting CCP_GOOGLE_AI_BASE_URL"),
         "{stdout}"
     );
     // The provider is still listed.
     let output = plan_command(&home, &["models"])
-        .env("CCP_GOOGLE_AI_PLAN_BASE_URL", "http://10.0.0.1/v1beta")
+        .env("CCP_GOOGLE_AI_BASE_URL", "http://10.0.0.1/v1beta")
         .output()?;
-    assert!(String::from_utf8(output.stdout)?.contains("google-ai-plan:"));
+    assert!(String::from_utf8(output.stdout)?.contains("google-ai:"));
     Ok(())
 }
 
@@ -2455,7 +2452,7 @@ fn plan_frames(events: &[serde_json::Value]) -> String {
 
 #[cfg(unix)]
 #[test]
-fn google_ai_plan_server_failed_streams_are_logged_without_upstream_prose_or_the_token()
+fn google_ai_server_failed_streams_are_logged_without_upstream_prose_or_the_token()
 -> Result<(), Box<dyn std::error::Error>> {
     use serde_json::json;
     let text_step = [json!({
@@ -2491,9 +2488,9 @@ fn google_ai_plan_server_failed_streams_are_logged_without_upstream_prose_or_the
         .env("XDG_STATE_HOME", home.path().join("state"))
         .env("CCP_CONFIG_DIR", home.path().join("config"))
         .env("CCP_TRAFFIC_LOG", "1")
-        .env("CCP_GOOGLE_AI_PLAN_CLIENT_ID", PLAN_CLIENT_ID)
-        .env("CCP_GOOGLE_AI_PLAN_CLIENT_SECRET", PLAN_CLIENT_SECRET)
-        .env("CCP_GOOGLE_AI_PLAN_BASE_URL", &base)
+        .env("CCP_GOOGLE_AI_CLIENT_ID", PLAN_CLIENT_ID)
+        .env("CCP_GOOGLE_AI_CLIENT_SECRET", PLAN_CLIENT_SECRET)
+        .env("CCP_GOOGLE_AI_BASE_URL", &base)
         .env("NO_PROXY", "127.0.0.1,localhost")
         .env("no_proxy", "127.0.0.1,localhost")
         .stdin(Stdio::null())
@@ -2504,7 +2501,7 @@ fn google_ai_plan_server_failed_streams_are_logged_without_upstream_prose_or_the
     drop(wait_for_service(&mut child, port)?);
 
     let body = json!({
-        "model": "google-ai-plan/gemini-4-hydrogen",
+        "model": "google-ai/gemini-4-hydrogen",
         "max_tokens": 64,
         "stream": true,
         "messages": [{"role": "user", "content": "hello"}]
@@ -2521,7 +2518,7 @@ fn google_ai_plan_server_failed_streams_are_logged_without_upstream_prose_or_the
     let failed_lines = || {
         std::fs::read_to_string(state_dir.join("proxy.log"))
             .unwrap_or_default()
-            .matches("\"google_ai_plan_stream_failed\"")
+            .matches("\"google_ai_stream_failed\"")
             .count()
     };
     let deadline = Instant::now() + Duration::from_secs(10);
@@ -2553,7 +2550,7 @@ fn google_ai_plan_server_failed_streams_are_logged_without_upstream_prose_or_the
 
     let log = std::fs::read_to_string(state_dir.join("proxy.log"))?;
     assert_eq!(
-        log.matches("\"google_ai_plan_stream_failed\"").count(),
+        log.matches("\"google_ai_stream_failed\"").count(),
         2,
         "{log}"
     );
@@ -2577,7 +2574,7 @@ fn google_ai_plan_server_failed_streams_are_logged_without_upstream_prose_or_the
             .filter(|(path, _)| path.to_string_lossy().contains(part))
             .collect::<Vec<_>>()
     };
-    let summaries = named("061-google-ai-plan-stream-summary");
+    let summaries = named("061-google-ai-stream-summary");
     assert_eq!(summaries.len(), 2, "one summary per request: {files:?}");
     for (path, text) in &summaries {
         assert!(text.contains("stream_error"), "{}: {text}", path.display());

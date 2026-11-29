@@ -6,7 +6,7 @@ use crate::auth::{AuthStorage, FileAuthStore};
 use crate::paths;
 
 /// The provider directory the credential is stored under.
-const PROVIDER_DIR: &str = "google-ai-plan";
+const PROVIDER_DIR: &str = "google-ai";
 
 /// A Google AI Ultra plan sign-in.
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -48,7 +48,7 @@ impl std::fmt::Debug for StoredAuth {
 }
 
 /// Loads and saves the [`StoredAuth`].
-pub struct GoogleAiPlanTokenStore<S: AuthStorage<StoredAuth>> {
+pub struct GoogleAiTokenStore<S: AuthStorage<StoredAuth>> {
     store: S,
     /// A synthetic native credential, so a test can exercise the native
     /// fallback without reading the developer's `$HOME` or Keychain.
@@ -56,7 +56,7 @@ pub struct GoogleAiPlanTokenStore<S: AuthStorage<StoredAuth>> {
     native_override: Option<StoredAuth>,
 }
 
-impl<S: AuthStorage<StoredAuth>> GoogleAiPlanTokenStore<S> {
+impl<S: AuthStorage<StoredAuth>> GoogleAiTokenStore<S> {
     /// Wraps a storage backend.
     pub fn new(store: S) -> Self {
         Self {
@@ -90,8 +90,7 @@ impl<S: AuthStorage<StoredAuth>> GoogleAiPlanTokenStore<S> {
             return Ok(None);
         }
         let path = self.store.path();
-        if path.ends_with("google-ai-plan/auth.json") || path.ends_with("google-ai-plan\\auth.json")
-        {
+        if path.ends_with("google-ai/auth.json") || path.ends_with("google-ai\\auth.json") {
             return Ok(self.native_auth());
         }
         Ok(None)
@@ -295,13 +294,13 @@ pub(crate) fn parse_agy_native_auth(raw: &str) -> Option<StoredAuth> {
     })
 }
 
-/// The store at `<config dir>/google-ai-plan/auth.json`. The provider is new,
+/// The store at `<config dir>/google-ai/auth.json`. The provider is new,
 /// so there is no legacy location to read from.
-pub fn file_store() -> GoogleAiPlanTokenStore<FileAuthStore<StoredAuth>> {
+pub fn file_store() -> GoogleAiTokenStore<FileAuthStore<StoredAuth>> {
     let path = paths::provider_auth_file(PROVIDER_DIR)
         .to_string_lossy()
         .into_owned();
-    GoogleAiPlanTokenStore::new(FileAuthStore::new(path.clone(), path))
+    GoogleAiTokenStore::new(FileAuthStore::new(path.clone(), path))
 }
 
 #[cfg(test)]
@@ -329,7 +328,7 @@ mod tests {
             .join("auth.json")
             .to_string_lossy()
             .into_owned();
-        let store = GoogleAiPlanTokenStore::new(FileAuthStore::new(path.clone(), path.clone()));
+        let store = GoogleAiTokenStore::new(FileAuthStore::new(path.clone(), path.clone()));
         assert_eq!(store.load_auth().unwrap(), None);
 
         store.save_auth(auth()).unwrap();
@@ -419,7 +418,7 @@ mod tests {
             dpop_nonce: None,
             project_id: None,
         };
-        let store = GoogleAiPlanTokenStore::with_native_override(
+        let store = GoogleAiTokenStore::with_native_override(
             FileAuthStore::new(path.clone(), path.clone()),
             Some(native.clone()),
         );
@@ -465,7 +464,7 @@ mod tests {
             .join("auth.json")
             .to_string_lossy()
             .into_owned();
-        let store = GoogleAiPlanTokenStore::with_native_override(
+        let store = GoogleAiTokenStore::with_native_override(
             FileAuthStore::new(path.clone(), path),
             Some(native()),
         );
@@ -501,7 +500,7 @@ mod tests {
             .join("auth.json")
             .to_string_lossy()
             .into_owned();
-        let store = GoogleAiPlanTokenStore::with_native_override(
+        let store = GoogleAiTokenStore::with_native_override(
             FileAuthStore::new(path.clone(), path),
             Some(native()),
         );
@@ -526,7 +525,7 @@ mod tests {
             .to_string_lossy()
             .into_owned();
         let marker = dir.path().join(PROVIDER_DIR).join("logged-out");
-        let store = GoogleAiPlanTokenStore::with_native_override(
+        let store = GoogleAiTokenStore::with_native_override(
             FileAuthStore::new(path.clone(), path.clone()),
             Some(native()),
         );
