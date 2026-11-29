@@ -379,7 +379,7 @@ Thought summaries appear as Claude Code thinking blocks only when thinking was o
 
 ### Tools and thought signatures
 
-Claude function tools become Gemini function declarations. Each tool's `input_schema` is sent unchanged as `parametersJsonSchema`. A tool name must start with a letter or `_`, contain only letters, digits, `_`, `.`, `:`, and `-`, and have at most 128 characters; any other name is rejected with HTTP 400 naming the tool. Anthropic server tools, such as `web_search_20250305`, are rejected with HTTP 400.
+Claude function tools become Gemini function declarations. Each tool's `input_schema` is sent unchanged as `parametersJsonSchema`. A tool name must start with a letter or `_`, contain only letters, digits, `_`, `.`, `:`, and `-`, and have at most 128 characters; any other name is rejected with HTTP 400 naming the tool. Anthropic server tools, such as `web_search_20250305`, are rejected with HTTP 400, except the advisor tool (`advisor_<version>`, such as `advisor_20260301`): only Anthropic can run it, so it is left out and the request is served without it. A Claude Code session with the advisor enabled is no longer refused with HTTP 400 for Gemini, but the model has no advisor to call. When the advisor was the only tool, `tool_choice` `auto` is dropped as well.
 
 | `tool_choice` | Gemini function-calling mode |
 | --- | --- |
@@ -963,7 +963,7 @@ No request to Vertex AI was observed while this provider was built. The request 
 
 - The proxy does not enable models, deploy models, or create, change, or delete endpoints. Deployed endpoints must be dedicated and serve OpenAI Chat Completions; shared endpoints, Private Service Connect endpoints, and `rawPredict` or `predict` bodies are not supported. The Vertex project must be set even when every endpoint names its own project.
 - gpt-oss refuses a forced tool choice with HTTP 400. The managed open models other than gpt-oss, GLM, and Gemma have no thinking switch, so Claude Code's effort and thinking settings do not reach them.
-- Gemini's built-in tools (Google Search, code execution, URL context) and Anthropic server tools are not available for Gemini. Structured output (`output_config.format`), `cache_control`, and `metadata` are ignored for Gemini.
+- Gemini's built-in tools (Google Search, code execution, URL context) and Anthropic server tools are not available for Gemini. The Anthropic advisor tool is left out of Gemini requests instead of being rejected. Structured output (`output_config.format`), `cache_control`, and `metadata` are ignored for Gemini.
 - For Gemini, PDF and other document blocks are dropped and image URLs are rejected. Gemini responses that contain images, files, or code-execution parts end with an error.
 - `thinkingBudget` is never sent, so models that take only `thinkingBudget`, such as Gemini 2.5, are not supported.
 - Safety settings are Google's defaults; the proxy sends none.

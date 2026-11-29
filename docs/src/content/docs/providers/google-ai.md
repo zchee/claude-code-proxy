@@ -102,7 +102,7 @@ Thought summaries appear as Claude Code thinking text only when thinking was on 
 
 ## Requests
 
-Every request carries the whole conversation. Claude function tools become Gemini function declarations, with `input_schema` sent as `parametersJsonSchema`. With tools, `tool_choice` `auto`, `any`, and `none` map to `AUTO`, `ANY`, and `NONE`. A named `tool` choice sets `ANY` with only that name allowed; an undeclared name is rejected with HTTP 400. Without tools, `tool_choice` `none` is dropped and any other choice is rejected with HTTP 400 (`tool_choice requires at least one tool`). Base64 images in user messages and tool results are sent inline with their media type.
+Every request carries the whole conversation. Claude function tools become Gemini function declarations, with `input_schema` sent as `parametersJsonSchema`. With tools, `tool_choice` `auto`, `any`, and `none` map to `AUTO`, `ANY`, and `NONE`. A named `tool` choice sets `ANY` with only that name allowed; an undeclared name is rejected with HTTP 400. Without tools, `tool_choice` `none` is dropped and any other choice is rejected with HTTP 400 (`tool_choice requires at least one tool`). The Anthropic advisor tool (`advisor_<version>`, such as `advisor_20260301`) is left out of the request, because only Anthropic can run it: a Claude Code session with the advisor enabled is no longer refused with HTTP 400, but the model has no advisor to call. When the advisor was the only tool, `tool_choice` `auto` is dropped as well. Base64 images in user messages and tool results are sent inline with their media type.
 
 The system prompt and the text of `system` and `developer` messages are joined in order, with a blank line between them, and sent as the first part of the first user turn. When the conversation starts with an assistant turn, a user turn holding only that text comes first. No `systemInstruction` is sent: on 2026-11-29, Cloud Code PA answered every request whose `systemInstruction` held certain sentences of Claude Code's system prompt with HTTP 429 `RESOURCE_EXHAUSTED` (`Resource has been exhausted (e.g. check quota).`); this was measured on `gemini-4-neon`, `gemini-4-hydrogen`, and `gemini-4-carbon`. The same text in the conversation was accepted, measured on `gemini-4-neon` and `gemini-4-hydrogen`.
 
@@ -114,7 +114,7 @@ Request limits:
 | `stop_sequences` | Absent, `null`, or empty: nothing is sent. Non-empty: HTTP 400, `stop_sequences is not supported by the Google AI Ultra plan` |
 | `max_tokens` of 0 | HTTP 400, `max_tokens must be at least 1` |
 | Image URLs | HTTP 400; send the image as base64 data |
-| Anthropic server tools, such as `web_search_20250305` | HTTP 400 |
+| Anthropic server tools, such as `web_search_20250305` | HTTP 400, except the advisor tool (`advisor_<version>`), which is left out; the request is served without it |
 
 Token counts (`/v1/messages/count_tokens`) are local estimates; nothing is sent to Google.
 
