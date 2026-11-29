@@ -2696,4 +2696,69 @@ mod google_ai {
             assert_eq!(body["model"], "gemini-pro-orchestrator", "{body}");
         }
     }
+
+    /// The tools of a Claude Code request with the advisor enabled.
+    fn tools_with_the_advisor() -> Value {
+        json!([
+            {"type":"advisor_20260301","name":"advisor","model":"claude-opus-5-5","defer_loading":true},
+            {"name":"Read","description":"Read a file","input_schema":{"type":"object","properties":{"path":{"type":"string"}}}}
+        ])
+    }
+
+    #[tokio::test]
+    async fn messages_with_the_advisor_tool_are_served_without_it() {
+        let (registry, bodies) = registry().await;
+        let (status, body) = post_json(
+            app_with_options(registry.clone(), None, true),
+            "/v1/messages",
+            json!({
+                "model": "google-ai/gemini-4-neon",
+                "max_tokens": 64,
+                "tools": tools_with_the_advisor(),
+                "messages": [{"role": "user", "content": "Say ok"}]
+            }),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        let value: Value = serde_json::from_str(&body).unwrap();
+        assert_eq!(value["content"][0]["text"], "ok", "{body}");
+
+        let sent = bodies.lock().unwrap().clone();
+        assert_eq!(sent.len(), 1, "{sent:?}");
+        assert_eq!(
+            sent[0]["request"]["tools"],
+            json!([{"functionDeclarations":[{
+                "name":"Read",
+                "description":"Read a file",
+                "parametersJsonSchema":{"type":"object","properties":{"path":{"type":"string"}}}
+            }]}]),
+            "{}",
+            sent[0]
+        );
+        assert!(!sent[0].to_string().contains("advisor"), "{}", sent[0]);
+    }
+
+    #[tokio::test]
+    async fn count_tokens_with_the_advisor_tool_answers_200() {
+        let (registry, bodies) = registry().await;
+        let (status, body) = post_json(
+            app_with_options(registry.clone(), None, true),
+            "/v1/messages/count_tokens",
+            json!({
+                "model": "google-ai/gemini-4-neon",
+                "tools": tools_with_the_advisor(),
+                "messages": [{"role": "user", "content": "Say ok"}]
+            }),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        let value: Value = serde_json::from_str(&body).unwrap();
+        assert!(
+            value["input_tokens"]
+                .as_u64()
+                .is_some_and(|tokens| tokens > 0),
+            "{body}"
+        );
+        assert!(bodies.lock().unwrap().is_empty(), "counted locally");
+    }
 }

@@ -24,8 +24,8 @@ use crate::providers::translate_shared::{
 };
 pub use crate::providers::vertex::translate::request::{
     Blob, Content, FunctionCall, FunctionCallingConfig, FunctionCallingMode, FunctionDeclaration,
-    FunctionResponse, FunctionResponsePart, Part, Role, Tool, ToolConfig, inline_image,
-    read_function_declarations, read_tool_choice, render_tool_result,
+    FunctionDeclarations, FunctionResponse, FunctionResponsePart, Part, Role, Tool, ToolConfig,
+    inline_image, read_function_declarations, read_tool_choice, render_tool_result,
 };
 
 /// How this provider is named in request errors.
@@ -137,11 +137,14 @@ impl From<ThinkingLevel> for WireThinkingLevel {
 ///
 /// Fails, with a message meant for a 400 `invalid_request_error`, for what
 /// the Cloud Code PA endpoint has no counterpart for or cannot receive: URL
-/// images, Anthropic server tools, `stop_sequences`, a function name Gemini
-/// does not accept, a `tool_choice` naming a tool the request does not
-/// declare, a `tool_result` that matches no earlier `tool_use`, an unknown
-/// message role, a conversation without contents, a `max_tokens` of 0, or
-/// malformed fields.
+/// images, Anthropic server tools other than the advisor tool,
+/// `stop_sequences`, a function name Gemini does not accept, a `tool_choice`
+/// naming a tool the request does not declare, a `tool_result` that matches
+/// no earlier `tool_use`, an unknown message role, a conversation without
+/// contents, a `max_tokens` of 0, or malformed fields. The advisor tool is
+/// left out instead (see [`read_function_declarations`]): only Anthropic can
+/// run it, and a session that has it enabled could otherwise not use this
+/// provider.
 pub fn prepare_request(
     body: &MessagesRequest,
     model: &ResolvedModel,
@@ -208,8 +211,9 @@ pub fn prepare_request(
         anyhow::bail!("max_tokens must be at least 1");
     }
 
-    let declarations = read_function_declarations(body, PROVIDER_LABEL)?;
-    let choice = read_tool_choice(body)?;
+    let tools = read_function_declarations(body, PROVIDER_LABEL)?;
+    let choice = tools.tool_choice(read_tool_choice(body)?);
+    let declarations = tools.declarations;
     if let Some(config) = choice.as_ref() {
         if declarations.is_empty() && config.mode != FunctionCallingMode::None {
             anyhow::bail!("tool_choice requires at least one tool");
@@ -1316,5 +1320,197 @@ mod tests {
         }
         let empty_stops = wire(json!({"stop_sequences":[],"messages":user}));
         assert!(empty_stops["request"].get("stopSequences").is_none());
+    }
+
+    /// The advisor tool entry Claude Code sends.
+    fn advisor() -> Value {
+        json!({"type":"advisor_20260301","name":"advisor","model":"claude-opus-5-5"})
+    }
+
+    #[test]
+    fn advisor_tool_is_left_out_and_function_tools_keep_their_order() {
+        let wire = wire(json!({
+            "messages":[{"role":"user","content":"q"}],
+            "tools":[
+                {"name":"Read","input_schema":{"type":"object"}},
+                advisor(),
+                {"type":"custom","name":"Grep","description":"Search"}
+            ]
+        }));
+        assert_eq!(
+            wire["request"]["tools"],
+            json!([{"functionDeclarations":[
+                {"name":"Read","parametersJsonSchema":{"type":"object"}},
+                {"name":"Grep","description":"Search"}
+            ]}])
+        );
+        assert!(!wire.to_string().contains("advisor"), "{wire}");
+        assert!(!wire.to_string().contains("claude-opus"), "{wire}");
+    }
+
+    #[test]
+    fn every_advisor_version_is_left_out_before_its_name_is_read() {
+        let tests = [
+            ("the current version", advisor()),
+            (
+                "deferred loading",
+                json!({"type":"advisor_20260301","name":"advisor","model":"m","defer_loading":true}),
+            ),
+            (
+                "a later version",
+                json!({"type":"advisor_20270101","name":"advisor"}),
+            ),
+            (
+                "a one-digit version",
+                json!({"type":"advisor_1","name":"advisor"}),
+            ),
+            ("no name", json!({"type":"advisor_20260301"})),
+            (
+                "a name Gemini rejects",
+                json!({"type":"advisor_20260301","name":"1 bad/name"}),
+            ),
+        ];
+        for (case, tool) in tests {
+            for choice in [None, Some(json!({"type":"auto"}))] {
+                let mut body = json!({"messages":[{"role":"user","content":"q"}],"tools":[tool]});
+                if let Some(choice) = &choice {
+                    body["tool_choice"] = choice.clone();
+                }
+                let wire = wire(body);
+                let inner = &wire["request"];
+                assert!(inner.get("tools").is_none(), "{case} {choice:?}: {wire}");
+                assert!(
+                    inner.get("toolConfig").is_none(),
+                    "{case} {choice:?}: {wire}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn tool_choice_beside_only_the_advisor_tool() {
+        let tests = [
+            ("any", json!({"type":"any"})),
+            ("a named tool", json!({"type":"tool","name":"Read"})),
+            (
+                "the advisor by name",
+                json!({"type":"tool","name":"advisor"}),
+            ),
+        ];
+        for (case, choice) in tests {
+            let message = error(json!({
+                "messages":[{"role":"user","content":"q"}],
+                "tools":[advisor()],
+                "tool_choice":choice
+            }));
+            assert_eq!(message, "tool_choice requires at least one tool", "{case}");
+        }
+        // Without any tool, `auto` keeps its 400.
+        let message = error(json!({
+            "messages":[{"role":"user","content":"q"}],
+            "tool_choice":{"type":"auto"}
+        }));
+        assert_eq!(message, "tool_choice requires at least one tool");
+        let message = error(json!({
+            "messages":[{"role":"user","content":"q"}],
+            "tools":[],
+            "tool_choice":{"type":"auto"}
+        }));
+        assert_eq!(message, "tool_choice requires at least one tool");
+        // Beside function tools, `auto` still applies to them, and the
+        // advisor is not a tool a choice can name.
+        let wire = wire(json!({
+            "messages":[{"role":"user","content":"q"}],
+            "tools":[advisor(),{"name":"Read"}],
+            "tool_choice":{"type":"auto"}
+        }));
+        assert_eq!(
+            wire["request"]["toolConfig"],
+            json!({"functionCallingConfig":{"mode":"AUTO"}})
+        );
+        let message = error(json!({
+            "messages":[{"role":"user","content":"q"}],
+            "tools":[advisor(),{"name":"Read"}],
+            "tool_choice":{"type":"tool","name":"advisor"}
+        }));
+        assert_eq!(
+            message,
+            "tool_choice names the tool advisor, which tools does not declare"
+        );
+    }
+
+    #[test]
+    fn server_tool_types_that_only_resemble_the_advisor_are_rejected() {
+        for kind in [
+            "advisor",
+            "advisor_",
+            "advisor_x",
+            "advisor_20260301x",
+            "xadvisor_20260301",
+            "advisor_\u{0663}",
+            "Advisor_20260301",
+            "web_search_20250305",
+        ] {
+            let message = error(json!({
+                "messages":[{"role":"user","content":"q"}],
+                "tools":[{"type":kind,"name":"advisor"}]
+            }));
+            assert_eq!(
+                message,
+                format!("{PROVIDER_LABEL} does not support the Anthropic server tool {kind}"),
+                "{kind}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_function_tool_named_advisor_is_forwarded() {
+        for tool in [
+            json!({"name":"advisor","input_schema":{"type":"object"}}),
+            json!({"type":"custom","name":"advisor","input_schema":{"type":"object"}}),
+        ] {
+            let wire = wire(json!({"messages":[{"role":"user","content":"q"}],"tools":[tool]}));
+            assert_eq!(
+                wire["request"]["tools"],
+                json!([{"functionDeclarations":[
+                    {"name":"advisor","parametersJsonSchema":{"type":"object"}}
+                ]}]),
+                "{tool}"
+            );
+        }
+    }
+
+    #[test]
+    fn advisor_blocks_in_history_are_left_out() {
+        let call = json!({"type":"server_tool_use","id":"srvtoolu_01","name":"advisor","input":{}});
+        let result = json!({"type":"advisor_tool_result","tool_use_id":"srvtoolu_01","content":{"type":"advisor_result","text":"Check the edge case."}});
+        let tests = [
+            (
+                "assistant message with only the advisor blocks",
+                json!([call, result]),
+                json!([{"role":"user","parts":[{"text":"Plan it"},{"text":"Go on"}]}]),
+            ),
+            (
+                "assistant message with text around the advisor blocks",
+                json!([{"type":"text","text":"Asking."}, call, result, {"type":"text","text":"Done."}]),
+                json!([
+                    {"role":"user","parts":[{"text":"Plan it"}]},
+                    {"role":"model","parts":[{"text":"Asking."},{"text":"Done."}]},
+                    {"role":"user","parts":[{"text":"Go on"}]}
+                ]),
+            ),
+        ];
+        for (case, assistant, expected) in tests {
+            let wire = wire(json!({"messages":[
+                {"role":"user","content":"Plan it"},
+                {"role":"assistant","content":assistant},
+                {"role":"user","content":"Go on"}
+            ]}));
+            assert_eq!(wire["request"]["contents"], expected, "{case}");
+            let text = wire.to_string();
+            for trace in ["advisor", "srvtoolu_01", "edge case"] {
+                assert!(!text.contains(trace), "{case}: {trace} in {text}");
+            }
+        }
     }
 }
