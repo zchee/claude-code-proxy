@@ -108,8 +108,8 @@ enum RateLimit {
     Daily { reset_in_message: bool },
 }
 
-/// Classifies a non-2xx answer for `model_id` (the upstream ID, without the
-/// provider prefix).
+/// Classifies a non-2xx answer for `model_id` (the ID sent to Google as the
+/// request's model, without the provider prefix).
 pub fn classify_error(
     status: StatusCode,
     headers: &HeaderMap,

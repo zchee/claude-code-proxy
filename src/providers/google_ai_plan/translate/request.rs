@@ -32,7 +32,8 @@ pub struct InteractionRequest {
     pub project: String,
     /// Per-request ID (`agent/<uuid_v4>`).
     pub request_id: String,
-    /// The upstream model ID.
+    /// The model ID sent to Google: for a model with per-level keys, the
+    /// key of the thinking level the request asks for.
     pub model: String,
     /// Per-prompt UUIDv4.
     pub user_prompt_id: String,
@@ -198,7 +199,7 @@ pub fn prepare_request(
     Ok(InteractionRequest {
         project: String::new(),
         request_id: format!("agent/{}", uuid::Uuid::new_v4()),
-        model: model.upstream_model.clone(),
+        model: model.wire_model(thinking_level),
         user_prompt_id: uuid::Uuid::new_v4().to_string(),
         user_agent: "antigravity",
         request_type: "agent",
@@ -570,7 +571,7 @@ mod tests {
             "messages":[{"role":"user","content":"Hi"}]
         }));
         assert_eq!(wire["project"], json!("test-project"));
-        assert_eq!(wire["model"], json!("gemini-4-hydrogen"));
+        assert_eq!(wire["model"], json!("gemini-4-hydrogen-low"));
         assert_eq!(wire["userAgent"], json!("antigravity"));
         assert_eq!(wire["requestType"], json!("agent"));
         assert!(
@@ -988,23 +989,106 @@ mod tests {
     }
 
     #[test]
-    fn the_wire_model_is_the_upstream_id_of_the_requested_name() {
+    fn the_wire_model_is_googles_key_for_the_requested_name_and_level() {
         let tests = [
-            ("gemini-4-hydrogen", "gemini-4-hydrogen"),
-            ("gemini-pro-orchestrator-carbon", "gemini-pro-orchestrator"),
-            ("gemini-pro-orchestrator", "gemini-pro-orchestrator"),
+            // (requested, effort, thinking type, wire model)
+            // A Gemini 4 model is sent as the key of the clamped level.
+            ("gemini-4-hydrogen", None, None, "gemini-4-hydrogen-low"),
+            (
+                "gemini-4-hydrogen",
+                None,
+                Some("enabled"),
+                "gemini-4-hydrogen-high",
+            ),
+            (
+                "gemini-4-hydrogen",
+                Some("max"),
+                None,
+                "gemini-4-hydrogen-xhigh",
+            ),
+            ("gemini-4-neon", Some("low"), None, "gemini-4-neon-low"),
+            (
+                "gemini-4-neon",
+                Some("medium"),
+                None,
+                "gemini-4-neon-medium",
+            ),
+            ("gemini-4-neon", Some("high"), None, "gemini-4-neon-high"),
+            ("gemini-4-neon", Some("xhigh"), None, "gemini-4-neon-xhigh"),
+            (
+                "gemini-4-carbon",
+                Some("medium"),
+                None,
+                "gemini-4-carbon-medium",
+            ),
+            // Google lists no `gemini-4-carbon-xhigh`.
+            ("gemini-4-carbon", Some("max"), None, "gemini-4-carbon-high"),
+            // Every other ID is sent whatever the level.
+            (
+                "gemini-pro-orchestrator-carbon",
+                Some("low"),
+                None,
+                "gemini-pro-orchestrator",
+            ),
+            (
+                "gemini-pro-orchestrator",
+                None,
+                None,
+                "gemini-pro-orchestrator",
+            ),
             (
                 "gemini-pro-orchestrator-neon",
+                Some("max"),
+                None,
                 "gemini-pro-orchestrator-neon",
             ),
-            ("gemini-9-unreleased", "gemini-9-unreleased"),
+            (
+                "gemini-4-neon-high",
+                Some("low"),
+                None,
+                "gemini-4-neon-high",
+            ),
+            (
+                "gemini-9-unreleased",
+                Some("max"),
+                None,
+                "gemini-9-unreleased",
+            ),
         ];
-        for (requested, upstream) in tests {
-            let wire = wire_for(
-                requested,
-                json!({"messages":[{"role":"user","content":"hi"}]}),
+        for (requested, effort, thinking, model) in tests {
+            let mut body = json!({"messages":[{"role":"user","content":"hi"}]});
+            if let Some(effort) = effort {
+                body["output_config"] = json!({"effort":effort});
+            }
+            if let Some(kind) = thinking {
+                body["thinking"] = json!({"type":kind,"budget_tokens":1024});
+            }
+            let wire = wire_for(requested, body);
+            assert_eq!(
+                wire["model"],
+                json!(model),
+                "{requested} effort={effort:?} thinking={thinking:?}"
             );
-            assert_eq!(wire["model"], json!(upstream), "{requested}");
+        }
+    }
+
+    #[test]
+    fn a_signature_is_replayed_whatever_level_key_the_request_names() {
+        // The envelope records `gemini-4-neon`, not the level key of the
+        // turn that made the signature, so a change of effort keeps it.
+        for effort in ["low", "medium", "high", "max"] {
+            let mut body = replay(json!({
+                "type":"thinking",
+                "thinking":"Read the file first.",
+                "signature":envelope("gemini-4-neon", SIG)
+            }));
+            body["output_config"] = json!({"effort":effort});
+            let wire = wire_for("gemini-4-neon", body);
+            assert_eq!(
+                wire["request"]["contents"][1]["parts"][0]["thoughtSignature"],
+                json!(SIG),
+                "effort={effort}: {wire}"
+            );
         }
     }
 

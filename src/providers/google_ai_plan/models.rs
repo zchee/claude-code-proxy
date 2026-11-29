@@ -4,6 +4,15 @@
 //! The proxy keeps a fixed list and does not query Cloud Code PA's model
 //! list. The bare Gemini IDs already route to the Vertex AI provider, so
 //! every name of this provider carries [`MODEL_PREFIX`].
+//!
+//! Google's model list has no key for a Gemini 4 model alone: it has one key
+//! per thinking level, such as `gemini-4-neon-high`, and Cloud Code PA
+//! answers `gemini-4-neon` with 404 "Requested entity was not found".
+//! Google's Antigravity CLI documents effort the same way: `/effort`
+//! switches to the model variant of the chosen level
+//! (<https://antigravity.google/docs/cli/commands/effort/>). The proxy lists
+//! one name per model and sends the key of the level a request asks for (see
+//! [`ResolvedModel::wire_model`]).
 
 use serde::Serialize;
 
@@ -29,7 +38,9 @@ const MAX_MODEL_ID_BYTES: usize = 256;
 /// Claude Code's effort names `low`, `medium`, `high`, `xhigh` and `max` are
 /// accepted; `xhigh` and `max` both ask for [`ThinkingLevel::Xhigh`]. The
 /// level is clamped to the model's range and then sent in uppercase, with
-/// `Xhigh` sent as `HIGH`, the highest value the wire takes.
+/// `Xhigh` sent as `HIGH`, the highest value the wire takes. For a model
+/// with per-level keys the clamped level also chooses the key, and there
+/// `Xhigh` chooses the `-xhigh` key.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize)]
 #[serde(rename_all = "lowercase")]
 pub enum ThinkingLevel {
@@ -104,10 +115,15 @@ const XHIGH_ONLY: ThinkingRange = ThinkingRange {
 pub struct ModelSpec {
     /// The ID the proxy lists, after [`MODEL_PREFIX`].
     pub id: &'static str,
-    /// The model ID sent as `model` in the Cloud Code PA request and recorded
-    /// in signature envelopes. It equals `id` unless the proxy lists the
-    /// model under another name; a request may name either.
+    /// Google's ID for the model, recorded in signature envelopes. It equals
+    /// `id` unless the proxy lists the model under another name; a request
+    /// may name either. It is the `model` of the Cloud Code PA request unless
+    /// `level_keys` is set.
     pub upstream_id: &'static str,
+    /// Whether Google's model list has one key per thinking level for this
+    /// model (`<upstream_id>-<level>`) and none for `upstream_id` alone, so
+    /// the request names the key of its level.
+    pub level_keys: bool,
     /// The display name.
     pub display_name: &'static str,
     /// The thinking levels the model accepts.
@@ -123,18 +139,21 @@ pub const MODELS: &[ModelSpec] = &[
     ModelSpec {
         id: "gemini-4-hydrogen",
         upstream_id: "gemini-4-hydrogen",
+        level_keys: true,
         display_name: "Gemini 4 Hydrogen",
         thinking: LOW_TO_XHIGH,
     },
     ModelSpec {
         id: "gemini-4-neon",
         upstream_id: "gemini-4-neon",
+        level_keys: true,
         display_name: "Gemini 4 Neon",
         thinking: LOW_TO_XHIGH,
     },
     ModelSpec {
         id: "gemini-4-carbon",
         upstream_id: "gemini-4-carbon",
+        level_keys: true,
         display_name: "Gemini 4 Carbon",
         thinking: LOW_TO_HIGH,
     },
@@ -142,16 +161,18 @@ pub const MODELS: &[ModelSpec] = &[
     // may hand routine steps to Gemini 4 Hydrogen. The proxy sends the ID as
     // the model of one request and runs no second model itself. Google's ID
     // for the Carbon orchestrator carries no model name, so the proxy lists
-    // it with one.
+    // it with one. An Orchestrator has one key and one thinking level.
     ModelSpec {
         id: "gemini-pro-orchestrator-carbon",
         upstream_id: "gemini-pro-orchestrator",
+        level_keys: false,
         display_name: "Orchestrator (Carbon)",
         thinking: HIGH_ONLY,
     },
     ModelSpec {
         id: "gemini-pro-orchestrator-neon",
         upstream_id: "gemini-pro-orchestrator-neon",
+        level_keys: false,
         display_name: "Orchestrator (Neon)",
         thinking: XHIGH_ONLY,
     },
@@ -160,13 +181,38 @@ pub const MODELS: &[ModelSpec] = &[
 /// A requested model name resolved to what the request needs.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ResolvedModel {
-    /// The model ID sent upstream and recorded in signature envelopes.
+    /// Google's ID for the model, recorded in signature envelopes: one model
+    /// keeps one envelope ID whatever level a request asks for, because
+    /// Google accepts a thought signature made under one level key of a
+    /// model under its other level keys.
     pub upstream_model: String,
     /// The thinking levels the model accepts.
     pub thinking: ThinkingRange,
+    /// Whether the request names the key of its thinking level instead of
+    /// `upstream_model` (see [`ModelSpec::level_keys`]).
+    pub level_keys: bool,
     /// Whether the ID names a model in [`MODELS`], by its listed ID or its
     /// upstream ID.
     pub registered: bool,
+}
+
+impl ResolvedModel {
+    /// The ID sent as `model` in a Cloud Code PA request that asks for
+    /// `level`: `upstream_model`, or for a model with per-level keys the key
+    /// of `level` moved into the model's range, such as `gemini-4-neon-high`.
+    pub fn wire_model(&self, level: ThinkingLevel) -> String {
+        if !self.level_keys {
+            return self.upstream_model.clone();
+        }
+        // Google lists no key below `-low`.
+        let suffix = match self.thinking.clamp(level) {
+            ThinkingLevel::Minimal | ThinkingLevel::Low => "low",
+            ThinkingLevel::Medium => "medium",
+            ThinkingLevel::High => "high",
+            ThinkingLevel::Xhigh => "xhigh",
+        };
+        format!("{}-{suffix}", self.upstream_model)
+    }
 }
 
 /// Why a model name cannot be resolved.
@@ -210,7 +256,9 @@ pub fn advertised_models() -> Vec<String> {
 /// The ID after the prefix matches a model in [`MODELS`] by its listed ID or
 /// by its upstream ID, so Google's own ID selects the same model as the name
 /// the proxy lists. A prefixed ID outside [`MODELS`] is still resolved, with
-/// the levels `low..high` that every Gemini 4 model accepts: Google answers
+/// the levels `low..high` that every Gemini 4 model accepts, and is sent as
+/// written, so it has to be a key of Google's model list (for a Gemini 4
+/// model, one with its level, such as `gemini-4-neon-high`): Google answers
 /// for it, and the error classifier explains a model the plan does not
 /// include.
 ///
@@ -246,11 +294,13 @@ pub fn resolve(requested: &str) -> Result<ResolvedModel, ModelError> {
         Some(model) => ResolvedModel {
             upstream_model: model.upstream_id.to_string(),
             thinking: model.thinking,
+            level_keys: model.level_keys,
             registered: true,
         },
         None => ResolvedModel {
             upstream_model: id.to_string(),
             thinking: LOW_TO_HIGH,
+            level_keys: false,
             registered: false,
         },
     })
@@ -281,13 +331,14 @@ mod tests {
     #[test]
     fn each_model_resolves_to_its_documented_thinking_levels() {
         use ThinkingLevel::*;
-        // (requested name, upstream model, min, max, registered)
+        // (requested name, upstream model, min, max, level keys, registered)
         let tests = [
             (
                 "google-ai-plan/gemini-4-hydrogen",
                 "gemini-4-hydrogen",
                 Low,
                 Xhigh,
+                true,
                 true,
             ),
             (
@@ -296,6 +347,7 @@ mod tests {
                 Low,
                 Xhigh,
                 true,
+                true,
             ),
             (
                 "google-ai-plan/gemini-4-carbon",
@@ -303,12 +355,14 @@ mod tests {
                 Low,
                 High,
                 true,
+                true,
             ),
             (
                 "google-ai-plan/gemini-pro-orchestrator-carbon",
                 "gemini-pro-orchestrator",
                 High,
                 High,
+                false,
                 true,
             ),
             // Google's own ID for the Carbon orchestrator selects the same
@@ -318,6 +372,7 @@ mod tests {
                 "gemini-pro-orchestrator",
                 High,
                 High,
+                false,
                 true,
             ),
             (
@@ -325,15 +380,27 @@ mod tests {
                 "gemini-pro-orchestrator-neon",
                 Xhigh,
                 Xhigh,
+                false,
                 true,
             ),
-            // IDs outside the list, including three Google knows, are sent
-            // with the Low..High range.
+            // IDs outside the list are sent as written with the Low..High
+            // range, whether Google's model list has the key (a level key of
+            // a listed model, the Argon orchestrator, `gemini-3.5-flash-lite`)
+            // or not.
+            (
+                "google-ai-plan/gemini-4-neon-high",
+                "gemini-4-neon-high",
+                Low,
+                High,
+                false,
+                false,
+            ),
             (
                 "google-ai-plan/gemini-pro-orchestrator-argon",
                 "gemini-pro-orchestrator-argon",
                 Low,
                 High,
+                false,
                 false,
             ),
             (
@@ -342,12 +409,14 @@ mod tests {
                 Low,
                 High,
                 false,
+                false,
             ),
             (
                 "google-ai-plan/gemini-3.5-flash-lite",
                 "gemini-3.5-flash-lite",
                 Low,
                 High,
+                false,
                 false,
             ),
             (
@@ -356,19 +425,83 @@ mod tests {
                 Low,
                 High,
                 false,
+                false,
             ),
         ];
-        for (name, upstream_model, min, max, registered) in tests {
+        for (name, upstream_model, min, max, level_keys, registered) in tests {
             let model = resolve(name).unwrap_or_else(|error| panic!("{name}: {error}"));
             assert_eq!(
                 model,
                 ResolvedModel {
                     upstream_model: upstream_model.to_string(),
                     thinking: ThinkingRange { min, max },
+                    level_keys,
                     registered,
                 },
                 "{name}"
             );
+        }
+    }
+
+    #[test]
+    fn the_wire_model_of_each_level_is_a_key_of_googles_model_list() {
+        use ThinkingLevel::*;
+        // The keys Cloud Code PA's fetchAvailableModels listed for the
+        // Google AI Ultra plan on 2026-11-28 (UTC). The IDs `gemini-4-hydrogen`,
+        // `gemini-4-neon` and `gemini-4-carbon` are not among them, and a
+        // request naming one was answered with 404.
+        let tests = [
+            (
+                "gemini-4-hydrogen",
+                [
+                    "gemini-4-hydrogen-low",
+                    "gemini-4-hydrogen-low",
+                    "gemini-4-hydrogen-medium",
+                    "gemini-4-hydrogen-high",
+                    "gemini-4-hydrogen-xhigh",
+                ],
+            ),
+            (
+                "gemini-4-neon",
+                [
+                    "gemini-4-neon-low",
+                    "gemini-4-neon-low",
+                    "gemini-4-neon-medium",
+                    "gemini-4-neon-high",
+                    "gemini-4-neon-xhigh",
+                ],
+            ),
+            // Google lists no `gemini-4-carbon-xhigh`.
+            (
+                "gemini-4-carbon",
+                [
+                    "gemini-4-carbon-low",
+                    "gemini-4-carbon-low",
+                    "gemini-4-carbon-medium",
+                    "gemini-4-carbon-high",
+                    "gemini-4-carbon-high",
+                ],
+            ),
+            (
+                "gemini-pro-orchestrator-carbon",
+                ["gemini-pro-orchestrator"; 5],
+            ),
+            ("gemini-pro-orchestrator", ["gemini-pro-orchestrator"; 5]),
+            (
+                "gemini-pro-orchestrator-neon",
+                ["gemini-pro-orchestrator-neon"; 5],
+            ),
+            // An ID outside the list is sent as written: a level key gets
+            // no second suffix.
+            ("gemini-4-neon-high", ["gemini-4-neon-high"; 5]),
+            ("gemini-9-unreleased", ["gemini-9-unreleased"; 5]),
+        ];
+        for (id, expected) in tests {
+            let model = resolve(&format!("{MODEL_PREFIX}{id}")).expect("model resolves");
+            let levels = [Minimal, Low, Medium, High, Xhigh];
+            for (level, want) in levels.into_iter().zip(expected) {
+                assert_eq!(model.wire_model(level), want, "{id} at {level:?}");
+            }
         }
     }
 
