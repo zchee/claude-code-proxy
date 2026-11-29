@@ -8,7 +8,7 @@ use crate::config::AliasProvider;
 use crate::logging::REDACT_KEYS;
 use crate::paths;
 use crate::providers::codex::translate::reasoning_signature::is_proxy_reasoning_signature;
-use crate::providers::google_ai_plan::translate::thought_signature::is_google_ai_plan_thought_signature;
+use crate::providers::google_ai::translate::thought_signature::is_google_ai_thought_signature;
 use crate::providers::muse::sanitize::{redact_secrets, sanitize_error_value};
 use crate::providers::muse::translate::reasoning_signature::is_muse_reasoning_signature;
 use crate::providers::vertex::translate::thought_signature::is_vertex_thought_signature;
@@ -393,7 +393,7 @@ fn redact_traffic_with_depth(value: &Value, depth: u16) -> Value {
                         is_proxy_reasoning_signature(signature)
                             || is_muse_reasoning_signature(signature)
                             || is_vertex_thought_signature(signature)
-                            || is_google_ai_plan_thought_signature(signature)
+                            || is_google_ai_thought_signature(signature)
                     })
                 {
                     // The Codex and Muse translators replay reasoning as an
@@ -403,7 +403,7 @@ fn redact_traffic_with_depth(value: &Value, depth: u16) -> Value {
                     // `encrypted_content` key; the Vertex translator carries a
                     // Gemini thought signature as `ccp:vertex:v1:<model>:<sig>`,
                     // and the Google AI Ultra plan translator as
-                    // `ccp:google-ai-plan:v1:<model>:<sig>`.
+                    // `ccp:google-ai:v1:<model>:<sig>`.
                     // Only proxy-owned signatures are touched; foreign ones
                     // (for example, real Anthropic signatures) are preserved.
                     out.insert(key.clone(), redact_traffic_value(value));
@@ -1201,12 +1201,11 @@ mod tests {
         assert!(captured.contains("signature_delta"), "{captured}");
     }
 
-    const PLAN_ENVELOPE: &str =
-        "ccp:google-ai-plan:v1:gemini-4-hydrogen:c3ludGhldGljLWludGVyYWN0aW9ucw";
+    const PLAN_ENVELOPE: &str = "ccp:google-ai:v1:gemini-4-hydrogen:c3ludGhldGljLWludGVyYWN0aW9ucw";
     const PLAN_SIGNATURE: &str = "c3ludGhldGljLWludGVyYWN0aW9ucw";
 
     #[test]
-    fn redact_traffic_strips_google_ai_plan_envelopes_raw_signatures_and_images() {
+    fn redact_traffic_strips_google_ai_envelopes_raw_signatures_and_images() {
         let value = serde_json::json!({
             "messages": [{"role": "assistant", "content": [
                 {"type": "thinking", "thinking": "kept", "signature": PLAN_ENVELOPE}
@@ -1223,7 +1222,7 @@ mod tests {
         });
         let redacted = redact_traffic(&value);
         let rendered = redacted.to_string();
-        for leaked in [PLAN_SIGNATURE, "ccp:google-ai-plan:v1:", "iVBORw0KGgo"] {
+        for leaked in [PLAN_SIGNATURE, "ccp:google-ai:v1:", "iVBORw0KGgo"] {
             assert!(!rendered.contains(leaked), "{leaked} leaked: {rendered}");
         }
         assert_eq!(
@@ -1237,7 +1236,7 @@ mod tests {
     }
 
     #[test]
-    fn traffic_capture_redacts_google_ai_plan_signatures_in_stream_events() {
+    fn traffic_capture_redacts_google_ai_signatures_in_stream_events() {
         let temp = tempfile::TempDir::new().unwrap();
         let capture = test_capture(temp.path().join("traffic"));
         let mut stream = capture.stream_capture();
@@ -1252,18 +1251,18 @@ mod tests {
         stream.finish_named(
             &capture,
             serde_json::json!({}),
-            "061-google-ai-plan-stream-summary",
+            "061-google-ai-stream-summary",
         );
         let captured = captured_files(&capture);
         assert!(!captured.contains(PLAN_SIGNATURE), "{captured}");
-        assert!(!captured.contains("ccp:google-ai-plan:v1:"), "{captured}");
+        assert!(!captured.contains("ccp:google-ai:v1:"), "{captured}");
         assert!(captured.contains("signature_delta"), "{captured}");
     }
 
     #[test]
     fn redact_traffic_keeps_signatures_that_are_not_interactions_thoughts() {
         let value = serde_json::json!({
-            "signature": "ccp:google-ai-planish:v1:not-ours",
+            "signature": "ccp:google-aiish:v1:not-ours",
             "other": {"type": "text", "signature": "kept"}
         });
         assert_eq!(redact_traffic(&value), value);

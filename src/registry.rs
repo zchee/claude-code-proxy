@@ -88,8 +88,8 @@ impl Registry {
             crate::providers::opencode::advertised_models(),
         );
         models.insert(
-            "google-ai-plan".into(),
-            crate::providers::google_ai_plan::models::advertised_models(),
+            "google-ai".into(),
+            crate::providers::google_ai::models::advertised_models(),
         );
         // The deployed endpoints of config.json are read once, here: a
         // listing needs their names before any request is sent.
@@ -110,9 +110,7 @@ impl Registry {
                 "muse" => Arc::new(crate::providers::muse::MuseProvider::new()),
                 "opencode" => Arc::new(crate::providers::opencode::OpenCodeProvider::new()),
                 "vertex" => Arc::new(crate::providers::vertex::VertexProvider::new()),
-                "google-ai-plan" => {
-                    Arc::new(crate::providers::google_ai_plan::GoogleAiPlanProvider::new())
-                }
+                "google-ai" => Arc::new(crate::providers::google_ai::GoogleAiProvider::new()),
                 _ => Arc::new(PlaceholderProvider::new(name, entries.clone())),
             };
             handlers.insert(name.clone(), handler);
@@ -251,10 +249,10 @@ impl Registry {
         if normalized.starts_with(crate::providers::vertex::models::MODEL_PREFIX) {
             return self.handlers.get("vertex").cloned();
         }
-        // Any `google-ai-plan/` name, listed or not: Google answers for a
+        // Any `google-ai/` name, listed or not: Google answers for a
         // model outside the list, and the provider explains that answer.
-        if normalized.starts_with(crate::providers::google_ai_plan::models::MODEL_PREFIX) {
-            return self.handlers.get("google-ai-plan").cloned();
+        if normalized.starts_with(crate::providers::google_ai::models::MODEL_PREFIX) {
+            return self.handlers.get("google-ai").cloned();
         }
         // Any `lmstudio/` name: LM Studio loads a downloaded model on its
         // first request and answers for one it does not have.
@@ -634,30 +632,30 @@ mod tests {
     }
 
     #[test]
-    fn google_ai_plan_names_route_to_google_ai_plan_listed_or_not() {
+    fn google_ai_names_route_to_google_ai_listed_or_not() {
         let registry = Registry::new(AliasProvider::Codex);
-        let advertised = registry.supported_models_for("google-ai-plan");
+        let advertised = registry.supported_models_for("google-ai");
         assert_eq!(
             advertised,
             [
-                "google-ai-plan/gemini-4-carbon",
-                "google-ai-plan/gemini-4-hydrogen",
-                "google-ai-plan/gemini-4-neon",
-                "google-ai-plan/gemini-pro-orchestrator-carbon",
-                "google-ai-plan/gemini-pro-orchestrator-neon",
+                "google-ai/gemini-4-carbon",
+                "google-ai/gemini-4-hydrogen",
+                "google-ai/gemini-4-neon",
+                "google-ai/gemini-pro-orchestrator-carbon",
+                "google-ai/gemini-pro-orchestrator-neon",
             ],
             "listed sorted"
         );
         for model in advertised.iter().map(String::as_str).chain([
-            "google-ai-plan/gemini-4-neon[1m]",
+            "google-ai/gemini-4-neon[1m]",
             // Not listed: the prefix still routes, and Google's answer for a
             // model outside the plan is explained by the provider.
-            "google-ai-plan/gemini-9-unreleased",
-            "google-ai-plan/",
+            "google-ai/gemini-9-unreleased",
+            "google-ai/",
         ]) {
             assert_eq!(
                 registry.provider_for_model(model, None).unwrap().name(),
-                "google-ai-plan",
+                "google-ai",
                 "{model}"
             );
         }

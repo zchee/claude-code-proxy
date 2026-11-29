@@ -2449,16 +2449,16 @@ mod muse {
     }
 }
 
-mod google_ai_plan {
+mod google_ai {
     use super::*;
     use claude_code_proxy::auth::InMemoryAuthStore;
-    use claude_code_proxy::config::{GoogleAiPlanClient, GoogleAiPlanSettings};
-    use claude_code_proxy::providers::google_ai_plan::GoogleAiPlanProvider;
-    use claude_code_proxy::providers::google_ai_plan::auth::manager::GoogleAiPlanAuthManager;
-    use claude_code_proxy::providers::google_ai_plan::auth::token_store::{
-        GoogleAiPlanTokenStore, StoredAuth,
+    use claude_code_proxy::config::{GoogleAiClient, GoogleAiSettings};
+    use claude_code_proxy::providers::google_ai::GoogleAiProvider;
+    use claude_code_proxy::providers::google_ai::auth::manager::GoogleAiAuthManager;
+    use claude_code_proxy::providers::google_ai::auth::token_store::{
+        GoogleAiTokenStore, StoredAuth,
     };
-    use claude_code_proxy::providers::google_ai_plan::client::InteractionsClient;
+    use claude_code_proxy::providers::google_ai::client::InteractionsClient;
     use claude_code_proxy::providers::vertex::client::client_builder;
 
     const TOKEN: &str = "ya29.synthetic-plan-server-token-5e6f7a";
@@ -2516,16 +2516,16 @@ mod google_ai_plan {
         let addr = listener.local_addr().unwrap();
         tokio::spawn(async move { axum::serve(listener, upstream).await.unwrap() });
 
-        let client = GoogleAiPlanClient {
+        let client = GoogleAiClient {
             client_id: "synthetic-server-client".to_string(),
             client_secret: "synthetic-server-secret".to_string(),
         };
-        let settings = GoogleAiPlanSettings {
+        let settings = GoogleAiSettings {
             base_url: format!("http://{addr}"),
             client: client.clone(),
             user_agent: "synthetic-agent/1".to_string(),
         };
-        let store = GoogleAiPlanTokenStore::new(InMemoryAuthStore::new());
+        let store = GoogleAiTokenStore::new(InMemoryAuthStore::new());
         store
             .save_auth(StoredAuth {
                 access: TOKEN.to_string(),
@@ -2538,13 +2538,12 @@ mod google_ai_plan {
             })
             .unwrap();
         let auth =
-            GoogleAiPlanAuthManager::with_token_url(store, client, "http://127.0.0.1:9/token")
-                .unwrap();
+            GoogleAiAuthManager::with_token_url(store, client, "http://127.0.0.1:9/token").unwrap();
         let interactions = InteractionsClient::with_client(
             client_builder().no_proxy().build().unwrap(),
             &settings,
         );
-        let provider = GoogleAiPlanProvider::with_parts(settings, interactions, auth);
+        let provider = GoogleAiProvider::with_parts(settings, interactions, auth);
         let providers: Vec<Arc<dyn Provider>> = vec![Arc::new(provider)];
         (
             Arc::new(Registry::from_providers(AliasProvider::Codex, providers)),
@@ -2579,7 +2578,7 @@ mod google_ai_plan {
     #[tokio::test]
     async fn openai_routes_answer_from_the_plan_streaming_and_not() {
         let (registry, bodies) = registry().await;
-        let model = "google-ai-plan/gemini-4-neon";
+        let model = "google-ai/gemini-4-neon";
         let (status, body) = post_json(
             app_with_options(registry.clone(), None, true),
             "/v1/chat/completions",
@@ -2648,11 +2647,11 @@ mod google_ai_plan {
     #[tokio::test]
     async fn a_listed_name_with_another_upstream_id_is_echoed_per_route() {
         let (registry, bodies) = registry().await;
-        let listed = "google-ai-plan/gemini-pro-orchestrator-carbon";
+        let listed = "google-ai/gemini-pro-orchestrator-carbon";
         // The OpenAI-compatible routes name the model the provider resolved:
         // the prefix and Google's ID for the model, which selects the same
         // model.
-        let resolved = "google-ai-plan/gemini-pro-orchestrator";
+        let resolved = "google-ai/gemini-pro-orchestrator";
         let tests = [
             (
                 "/v1/chat/completions",

@@ -21,8 +21,8 @@ pub const BUILT_IN_CLIENT_SECRET_B64: &str = "R09DU1BYLUs1OEZXUjQ4NkxkTEoxbUxCOH
 
 /// Decoded OAuth client id of the built-in Google `Desktop app` client.
 ///
-/// Configuration can replace it (`googleAiPlan.clientId` /
-/// `CCP_GOOGLE_AI_PLAN_CLIENT_ID`).
+/// Configuration can replace it (`googleAi.clientId` /
+/// `CCP_GOOGLE_AI_CLIENT_ID`).
 pub static BUILT_IN_CLIENT_ID: LazyLock<String> = LazyLock::new(|| {
     let bytes = STANDARD
         .decode(BUILT_IN_CLIENT_ID_B64)

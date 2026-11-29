@@ -18,7 +18,7 @@ pub mod token_store;
 
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use crate::config::GoogleAiPlanClient;
+use crate::config::GoogleAiClient;
 
 /// Google's OAuth authorization endpoint.
 pub const AUTHORIZE_URL: &str = "https://accounts.google.com/o/oauth2/v2/auth";
@@ -38,7 +38,7 @@ pub const SCOPES: &str = "https://www.googleapis.com/auth/cloud-platform https:/
 
 /// The command that signs in, named in every message that asks the user to
 /// sign in (again).
-pub const LOGIN_COMMAND: &str = "claude-code-proxy google-ai-plan auth login";
+pub const LOGIN_COMMAND: &str = "claude-code-proxy google-ai auth login";
 
 const TOKEN_TIMEOUT: Duration = Duration::from_secs(30);
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
@@ -136,7 +136,7 @@ impl TokenReply {
 
 /// The form of a token request: `params` plus the client's id and secret.
 pub(crate) fn token_form<'a>(
-    client: &'a GoogleAiPlanClient,
+    client: &'a GoogleAiClient,
     params: &[(&'a str, &'a str)],
 ) -> Vec<(&'a str, &'a str)> {
     let mut form = params.to_vec();
@@ -189,10 +189,10 @@ pub(super) mod test_support {
     use base64::engine::general_purpose::URL_SAFE_NO_PAD;
     use bytes::Bytes;
 
-    use crate::config::GoogleAiPlanClient;
+    use crate::config::GoogleAiClient;
 
-    pub fn synthetic_client() -> GoogleAiPlanClient {
-        GoogleAiPlanClient {
+    pub fn synthetic_client() -> GoogleAiClient {
+        GoogleAiClient {
             client_id: "synthetic-client".to_string(),
             client_secret: "synthetic-secret".to_string(),
         }
