@@ -19,7 +19,9 @@ description: Release notes for claude-code-proxy.
   thinking level `HIGH`. The system prompt is sent as the first part of the
   first user turn instead of as `systemInstruction`, which Cloud Code PA
   refuses with a 429 when it holds certain sentences of Claude Code's system
-  prompt. Sign in
+  prompt. The project-discovery calls send the Cloud Code PA client
+  metadata the way the Antigravity CLI does: only `ideType`, leaving
+  `pluginType` and `platform` unset. Sign in
   with `claude-code-proxy google-ai auth login` or reuse
   an existing Antigravity CLI sign-in in the default profile. Older DPoP
   credentials require a fresh login. Proxy logout leaves the native sign-in
