@@ -103,7 +103,7 @@ The opt-in Images API returns base64 image data and consumes the signed-in accou
 | Muse         | Meta account with Muse Code    | Registered `muse-*` models                      |
 | OpenCode Go  | OpenCode Go subscription       | Non-conflicting IDs and `opencode-go/<model-id>` |
 | Vertex AI    | Google Cloud project           | Registered `gemini-*` models, `vertex/<model-id>`, `vertex/<publisher>/<model-id>` |
-| Google AI Ultra plan | Google AI Ultra subscription | `google-ai-plan/<model-id>` |
+| Google AI Ultra plan | Google AI Ultra subscription | `google-ai/<model-id>` |
 | Cursor Agent | Cursor account                 | Cursor aliases and `cursor:<model-id>` prefixes |
 | Local GGUF   | Local llama.cpp server         | `local/gguf` when `CCP_LLAMA_PORT` is set       |
 | LM Studio    | LM Studio 0.4.1+ local server  | `lmstudio/<model key>`, listed live from LM Studio |
