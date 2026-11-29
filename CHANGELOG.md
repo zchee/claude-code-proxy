@@ -99,6 +99,11 @@ description: Release notes for claude-code-proxy.
   `"tools": false` refuses requests with tools for a container that cannot
   call them.
   See the [Vertex AI provider page](https://claude-code-proxy.raine.dev/providers/vertex/#deployed-endpoints).
+- Claude Code sessions with the advisor enabled are no longer refused with
+  HTTP 400 by the Google AI Ultra plan and by Gemini on Vertex AI. The
+  advisor tool (`advisor_<version>`) is left out of the request, because only
+  Anthropic can run it; the model has no advisor to call. Other Anthropic
+  server tools are still rejected.
 
 ## v0.1.51 (2026-12-04)
 
