@@ -183,10 +183,13 @@ impl<S: AuthStorage<StoredAuth> + 'static> GoogleAiPlanProvider<S> {
     ) -> Result<Started, Failure> {
         let requested = normalize_incoming_model(body.model.as_deref().unwrap_or_default());
         let model = models::resolve(&requested).map_err(invalid_request)?;
-        if let Some(monitor) = ctx.monitor.as_ref() {
-            monitor.model_resolved(&ctx.req_id, &model.upstream_model);
-        }
         let mut translated = prepare_request(body, &model).map_err(invalid_request)?;
+        // The ID Google receives and answers for: a level key for a model
+        // that has them.
+        let wire_model = translated.model.clone();
+        if let Some(monitor) = ctx.monitor.as_ref() {
+            monitor.model_resolved(&ctx.req_id, &wire_model);
+        }
         let ready = self.ready()?;
         if let Some(monitor) = ctx.monitor.as_ref() {
             monitor.upstream_started(&ctx.req_id);
@@ -201,7 +204,7 @@ impl<S: AuthStorage<StoredAuth> + 'static> GoogleAiPlanProvider<S> {
                 snapshot.project_id.as_deref(),
             )
             .await
-            .map_err(|error| send_failure(error, &model.upstream_model, &token, true))?;
+            .map_err(|error| send_failure(error, &wire_model, &token, true))?;
         if snapshot.project_id.as_deref() != Some(project_id.as_str()) {
             ready
                 .auth
@@ -213,7 +216,7 @@ impl<S: AuthStorage<StoredAuth> + 'static> GoogleAiPlanProvider<S> {
             .client
             .send(&translated, &token, ctx.traffic.as_deref())
             .await
-            .map_err(|error| send_failure(error, &model.upstream_model, &token, false))?;
+            .map_err(|error| send_failure(error, &wire_model, &token, false))?;
         let config = TranslatorConfig {
             message_id: format!("msg_{}", uuid::Uuid::new_v4().simple()),
             model: requested,
@@ -240,6 +243,10 @@ struct Started {
     sanitize: Sanitizer,
     /// Takes the access token out of every string a capture records.
     redact: Sanitizer,
+    /// The ID signature envelopes record: for a listed model Google's ID
+    /// without a level, for any other the ID as requested. With the prefix
+    /// it is the name the OpenAI-compatible routes echo, which routes back
+    /// here.
     model_id: String,
 }
 
@@ -1373,7 +1380,11 @@ mod tests {
         assert_eq!(header(seen, "content-type"), "application/json");
         assert_eq!(header(seen, "user-agent"), USER_AGENT);
         assert_eq!(seen.body["project"], "synthetic-project", "{}", seen.body);
-        assert_eq!(seen.body["model"], "gemini-4-hydrogen", "{}", seen.body);
+        assert_eq!(
+            seen.body["model"], "gemini-4-hydrogen-high",
+            "{}",
+            seen.body
+        );
         assert_eq!(seen.body["userAgent"], "antigravity", "{}", seen.body);
         assert_eq!(seen.body["requestType"], "agent", "{}", seen.body);
     }
@@ -1571,7 +1582,7 @@ mod tests {
             .expect("the request is listed");
         assert_eq!(
             recent.model.as_deref(),
-            Some("google-ai-plan/gemini-4-hydrogen → gemini-4-hydrogen")
+            Some("google-ai-plan/gemini-4-hydrogen → gemini-4-hydrogen-high")
         );
         assert_eq!(recent.input_tokens, Some(104));
         assert_eq!(recent.output_tokens, Some(70));
@@ -1727,7 +1738,7 @@ mod tests {
                 "rate_limit_error",
                 None,
                 Some("false"),
-                "Daily limit reached for gemini-4-hydrogen",
+                "Daily limit reached for gemini-4-hydrogen-high",
             ),
             (
                 "model outside the plan: final",
