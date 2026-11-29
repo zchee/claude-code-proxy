@@ -2,7 +2,14 @@
 //!
 //! Every request wraps `google.cloud.aiplatform.master.GenerateContentRequest`
 //! inside the Cloud Code PA `v1internal.GenerateContentRequest` envelope,
-//! matching `agy`'s `ccpa.Codec.EncodeRequest` and `ccpa.ComputeRequestID`.
+//! matching `agy`'s `ccpa.Codec.EncodeRequest` and `ccpa.ComputeRequestID`,
+//! except for the system prompt.
+//!
+//! No `systemInstruction` is sent. The system prompt travels as the first
+//! part of the first user turn of `contents`, because Cloud Code PA answers
+//! HTTP 429 `RESOURCE_EXHAUSTED` to a request whose `systemInstruction` holds
+//! text of Claude Code's system prompt and accepts the same text in
+//! `contents`.
 
 use std::collections::HashMap;
 
@@ -63,12 +70,10 @@ impl InteractionRequest {
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct InnerGenerateContentRequest {
-    /// The conversation, alternating `user` and `model` turns.
+    /// The conversation, alternating `user` and `model` turns. The system
+    /// prompt, from the request's `system` and `system` / `developer`
+    /// messages, is the first part of the first user turn.
     pub contents: Vec<Content>,
-    /// System prompt, from the request's `system` and `system` / `developer`
-    /// messages. In `agy`, `systemInstruction` has `"role": "user"`.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub system_instruction: Option<Content>,
     /// Function declarations, all in one `Tool`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub tools: Option<Vec<Tool>>,
@@ -169,9 +174,34 @@ pub fn prepare_request(
             other => anyhow::bail!("unexpected message role: {other}"),
         }
     }
-    let contents = builder.finish();
+    let mut contents = builder.finish();
     if contents.is_empty() {
         anyhow::bail!("messages must contain at least one non-empty user or assistant turn");
+    }
+    // Cloud Code PA answers HTTP 429 `RESOURCE_EXHAUSTED` to a request whose
+    // `systemInstruction` holds text of Claude Code's system prompt, and
+    // accepts the same text in `contents`, so the system text is sent as the
+    // first part of the first user turn. That turn holds no function
+    // responses: a `tool_result` needs an earlier `tool_use`, which only a
+    // model turn has.
+    if !system.is_empty() {
+        let part = Part {
+            text: Some(system.join("\n\n")),
+            ..Part::default()
+        };
+        match contents.first_mut() {
+            Some(Content {
+                role: Some(Role::User),
+                parts,
+            }) => parts.insert(0, part),
+            _ => contents.insert(
+                0,
+                Content {
+                    role: Some(Role::User),
+                    parts: vec![part],
+                },
+            ),
+        }
     }
     reject_stop_sequences(body)?;
     if body.max_tokens == Some(0) {
@@ -205,13 +235,6 @@ pub fn prepare_request(
         request_type: "agent",
         request: InnerGenerateContentRequest {
             contents,
-            system_instruction: (!system.is_empty()).then(|| Content {
-                role: Some(Role::User),
-                parts: vec![Part {
-                    text: Some(system.join("\n\n")),
-                    ..Part::default()
-                }],
-            }),
             tools: has_tools.then(|| {
                 vec![Tool {
                     function_declarations: declarations,
@@ -446,7 +469,7 @@ impl<'a> ContentsBuilder<'a> {
 
 /// The request's `system` field as text, or `None` when it has no text that
 /// is not blank. Blank text blocks are dropped before the blocks are joined,
-/// so whitespace is never sent as, or joined into, the instruction.
+/// so whitespace is never sent as, or joined into, the system text.
 fn request_system_text(system: Option<&Value>) -> Option<String> {
     let is_blank_block = |block: &Value| {
         block
@@ -589,8 +612,7 @@ mod tests {
         assert_eq!(
             wire["request"],
             json!({
-                "contents":[{"role":"user","parts":[{"text":"Hi"}]}],
-                "systemInstruction":{"role":"user","parts":[{"text":"Be brief."}]},
+                "contents":[{"role":"user","parts":[{"text":"Be brief."},{"text":"Hi"}]}],
                 "tools":[{"functionDeclarations":[{"name":"read_file","description":"Read a file","parametersJsonSchema":{"type":"object","properties":{"path":{"type":"string"}}}}]}],
                 "generationConfig":{
                     "maxOutputTokens":1024,
@@ -747,7 +769,7 @@ mod tests {
     }
 
     #[test]
-    fn system_prompt_and_system_messages_join_into_user_role_system_instruction() {
+    fn system_prompt_and_system_messages_become_the_first_part_of_the_first_user_turn() {
         let wire = wire(json!({
             "system":[
                 {"type":"text","text":"x-anthropic-billing-header: dropped"},
@@ -756,17 +778,103 @@ mod tests {
             "messages":[
                 {"role":"system","content":"second"},
                 {"role":"developer","content":[{"type":"text","text":"third"}]},
+                {"role":"user","content":[{"type":"text","text":"hi"},{"type":"text","text":"there"}]},
+                {"role":"assistant","content":"hello"},
+                {"role":"system","content":"fourth"},
+                {"role":"user","content":"next"}
+            ]
+        }));
+        assert_eq!(
+            wire["request"]["contents"],
+            json!([
+                {"role":"user","parts":[
+                    {"text":"first\n\nsecond\n\nthird\n\nfourth"},
+                    {"text":"hi"},
+                    {"text":"there"}
+                ]},
+                {"role":"model","parts":[{"text":"hello"}]},
+                {"role":"user","parts":[{"text":"next"}]}
+            ]),
+            "a system message after the first user turn still joins the first part: {wire}"
+        );
+        let rendered = wire.to_string();
+        for absent in ["systemInstruction", "x-anthropic-billing-header"] {
+            assert!(
+                !rendered.contains(absent),
+                "{absent} must not be sent: {rendered}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_conversation_that_starts_with_the_model_gets_a_leading_user_turn_for_the_system_text() {
+        let wire = wire(json!({
+            "system":"Be brief.",
+            "messages":[
+                {"role":"assistant","content":"Hello."},
                 {"role":"user","content":"hi"}
             ]
         }));
         assert_eq!(
-            wire["request"]["systemInstruction"],
-            json!({"role":"user","parts":[{"text":"first\n\nsecond\n\nthird"}]})
+            wire["request"]["contents"],
+            json!([
+                {"role":"user","parts":[{"text":"Be brief."}]},
+                {"role":"model","parts":[{"text":"Hello."}]},
+                {"role":"user","parts":[{"text":"hi"}]}
+            ]),
+            "{wire}"
+        );
+        assert!(!wire.to_string().contains("systemInstruction"), "{wire}");
+    }
+
+    #[test]
+    fn the_system_text_comes_before_the_images_of_the_first_user_turn() {
+        let image = json!({"type":"image","source":{"type":"base64","media_type":"image/png","data":"iVBORw0KGgo="}});
+        let wire = wire(json!({
+            "system":"Be brief.",
+            "messages":[{"role":"user","content":[image, {"type":"text","text":"what is this?"}]}]
+        }));
+        assert_eq!(
+            wire["request"]["contents"],
+            json!([{"role":"user","parts":[
+                {"text":"Be brief."},
+                {"inlineData":{"mimeType":"image/png","data":"iVBORw0KGgo="}},
+                {"text":"what is this?"}
+            ]}]),
+            "{wire}"
         );
     }
 
     #[test]
-    fn a_blank_system_prompt_sends_no_system_instruction() {
+    fn a_request_with_only_system_text_is_rejected() {
+        let tests = [
+            (
+                "a system field",
+                json!({"system":"Be brief.","messages":[]}),
+            ),
+            (
+                "system and developer messages",
+                json!({"messages":[
+                    {"role":"system","content":"Be brief."},
+                    {"role":"developer","content":"Answer in English."}
+                ]}),
+            ),
+            (
+                "a system field and an empty user turn",
+                json!({"system":"Be brief.","messages":[{"role":"user","content":""}]}),
+            ),
+        ];
+        for (case, body) in tests {
+            assert_eq!(
+                error(body),
+                "messages must contain at least one non-empty user or assistant turn",
+                "{case}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_blank_system_prompt_adds_no_part_and_no_turn() {
         let tests = [
             ("an empty string", json!({"system":""})),
             ("a whitespace-only string", json!({"system":" \n\t "})),
@@ -795,6 +903,11 @@ mod tests {
             messages.push(json!({"role":"user","content":"hi"}));
             let wire = wire(body);
             assert_eq!(
+                wire["request"]["contents"],
+                json!([{"role":"user","parts":[{"text":"hi"}]}]),
+                "{case}: {wire}"
+            );
+            assert_eq!(
                 wire["request"].get("systemInstruction"),
                 None,
                 "{case}: {wire}"
@@ -803,7 +916,7 @@ mod tests {
     }
 
     #[test]
-    fn blank_system_blocks_are_not_joined_into_the_system_instruction() {
+    fn blank_system_blocks_are_not_joined_into_the_system_text() {
         let tests = [
             (
                 json!([{"type":"text","text":""},{"type":"text","text":"first"}]),
@@ -825,8 +938,11 @@ mod tests {
                 ]
             }));
             assert_eq!(
-                wire["request"]["systemInstruction"],
-                json!({"role":"user","parts":[{"text":format!("{expected}\n\nrules")}]}),
+                wire["request"]["contents"],
+                json!([{"role":"user","parts":[
+                    {"text":format!("{expected}\n\nrules")},
+                    {"text":"hi"}
+                ]}]),
                 "{system}"
             );
         }
