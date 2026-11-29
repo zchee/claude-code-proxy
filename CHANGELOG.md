@@ -11,8 +11,13 @@ description: Release notes for claude-code-proxy.
   `google-ai-plan/gemini-pro-orchestrator-carbon`, and
   `google-ai-plan/gemini-pro-orchestrator-neon`; the Carbon orchestrator is
   sent to Google as `gemini-pro-orchestrator`, and
-  `google-ai-plan/gemini-pro-orchestrator` selects it too. Cloud Code PA
-  supports tools and image input; `xhigh` and `max` both send `HIGH`. Sign in
+  `google-ai-plan/gemini-pro-orchestrator` selects it too. Google has one
+  model entry per thinking level for the three Gemini 4 models and answers
+  the ID without a level with 404, so each is sent as the entry of the
+  requested level, such as `gemini-4-neon-high`; `xhigh` and `max` name the
+  `-xhigh` entry, or `-high` for `gemini-4-carbon`, which has none. Cloud
+  Code PA supports tools and image input; `xhigh` and `max` both send
+  thinking level `HIGH`. Sign in
   with `claude-code-proxy google-ai-plan auth login` or reuse
   an existing Antigravity CLI sign-in in the default profile. Older DPoP
   credentials require a fresh login. Proxy logout leaves the native sign-in
