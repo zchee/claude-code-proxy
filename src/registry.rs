@@ -88,6 +88,10 @@ impl Registry {
             crate::providers::opencode::advertised_models(),
         );
         models.insert(
+            "google-ai".into(),
+            crate::providers::google_ai::models::advertised_models(),
+        );
+        models.insert(
             "antigravity".into(),
             crate::providers::antigravity::models::advertised_models(),
         );
@@ -110,6 +114,7 @@ impl Registry {
                 "muse" => Arc::new(crate::providers::muse::MuseProvider::new()),
                 "opencode" => Arc::new(crate::providers::opencode::OpenCodeProvider::new()),
                 "vertex" => Arc::new(crate::providers::vertex::VertexProvider::new()),
+                "google-ai" => Arc::new(crate::providers::google_ai::GoogleAiProvider::new()),
                 "antigravity" => {
                     Arc::new(crate::providers::antigravity::AntigravityProvider::new())
                 }
@@ -250,6 +255,9 @@ impl Registry {
         // it can serve it and answers 400 when it cannot.
         if normalized.starts_with(crate::providers::vertex::models::MODEL_PREFIX) {
             return self.handlers.get("vertex").cloned();
+        }
+        if normalized.starts_with(crate::providers::google_ai::models::MODEL_PREFIX) {
+            return self.handlers.get("google-ai").cloned();
         }
         // Any `antigravity/` name, listed or not: Google answers for a
         // model outside the list, and the provider explains that answer.
@@ -669,6 +677,30 @@ mod tests {
                 "{model}"
             );
         }
+    }
+
+    #[test]
+    fn google_ai_routes_listed_and_unlisted_models_without_stealing_bare_gemini_ids() {
+        let registry = Registry::new(AliasProvider::Codex);
+
+        for (model, expected) in [
+            ("google-ai/gemini-4-neon", "google-ai"),
+            ("google-ai/gemini-4-neon[1m]", "google-ai"),
+            ("google-ai/gemini-9-unlisted", "google-ai"),
+            ("gemini-4-neon", "vertex"),
+            ("antigravity/gemini-4-neon", "antigravity"),
+        ] {
+            assert_eq!(
+                registry.provider_for_model(model, None).unwrap().name(),
+                expected,
+                "{model}"
+            );
+        }
+        assert!(
+            registry
+                .provider_for_model("google-aix/gemini-4-neon", None)
+                .is_none()
+        );
     }
 
     #[test]

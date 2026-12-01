@@ -83,6 +83,11 @@ enum Commands {
         #[command(subcommand)]
         command: ProviderGroup,
     },
+    /// Manage Gemini API key authentication
+    GoogleAi {
+        #[command(subcommand)]
+        command: ProviderGroup,
+    },
     /// Manage Google AI Ultra plan authentication
     Antigravity {
         #[command(subcommand)]
@@ -215,6 +220,7 @@ fn main() -> Result<()> {
         Commands::Grok { command } => run_provider_cli("grok", command),
         Commands::Muse { command } => run_provider_cli("muse", command),
         Commands::Vertex { command } => run_provider_cli("vertex", command),
+        Commands::GoogleAi { command } => run_provider_cli("google-ai", command),
         Commands::Antigravity { command } => run_provider_cli("antigravity", command),
     }
 }
@@ -364,6 +370,7 @@ fn print_models(registry: &Registry, full: bool, catalog_notes: &BTreeMap<String
         "muse",
         "opencode",
         "vertex",
+        "google-ai",
         "antigravity",
         "cursor",
         "local",

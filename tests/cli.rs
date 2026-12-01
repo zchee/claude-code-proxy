@@ -1,5 +1,5 @@
 use assert_cmd::Command;
-use predicates::str::contains;
+use predicates::{prelude::PredicateBooleanExt, str::contains};
 use std::env;
 #[cfg(unix)]
 use std::{
@@ -2220,6 +2220,278 @@ fn models_lists_the_antigravity_models_after_vertex() -> Result<(), Box<dyn std:
          antigravity/gemini-4-neon, antigravity/gemini-pro-orchestrator-carbon, \
          antigravity/gemini-pro-orchestrator-neon"
     );
+    Ok(())
+}
+
+const GEMINI_REAL_ENV: &[&str] = &[
+    "GOOGLE_API_KEY",
+    "GEMINI_API_KEY",
+    "CCP_GOOGLE_AI_API_KEY",
+    "CCP_GOOGLE_AI_BASE_URL",
+    "CCP_GOOGLE_AI_API_VERSION",
+    "CCP_GOOGLE_AI_START_TIMEOUT_SECS",
+    "CCP_GOOGLE_AI_UNKNOWN_POLICY",
+    "CCP_GOOGLE_AI_DROP_SCHEMA_KEYWORDS",
+    "CCP_GOOGLE_AI_UPSTREAM_STREAMING",
+    "CCP_GOOGLE_AI_MAX_THOUGHT_BYTES",
+    "CCP_GOOGLE_AI_CLIENT_ID",
+    "CCP_GOOGLE_AI_CLIENT_SECRET",
+    "CCP_GOOGLE_AI_USER_AGENT",
+    "CCP_GOOGLE_AI_CLIENT_CHECK",
+];
+
+fn gemini_process(home: &TempDir, args: &[&str]) -> std::process::Command {
+    let mut command = std::process::Command::new(env!("CARGO_BIN_EXE_claude-code-proxy"));
+    for name in GEMINI_REAL_ENV {
+        command.env_remove(name);
+    }
+    command
+        .args(args)
+        .env("HOME", home.path())
+        .env("USERPROFILE", home.path())
+        .env("XDG_STATE_HOME", home.path().join("state"))
+        .env("CCP_CONFIG_DIR", home.path().join("config"))
+        .env("CCP_BIND_ADDRESS", "127.0.0.1")
+        .env("CCP_LMSTUDIO_ENABLED", "0");
+    command
+}
+
+fn gemini_command(home: &TempDir, args: &[&str]) -> Command {
+    let mut command = Command::from_std(gemini_process(home, args));
+    command.timeout(std::time::Duration::from_secs(60));
+    command
+}
+
+fn write_gemini_config(home: &TempDir, settings: serde_json::Value) -> std::io::Result<()> {
+    let config = home.path().join("config");
+    std::fs::create_dir_all(&config)?;
+    std::fs::write(
+        config.join("config.json"),
+        serde_json::json!({"googleAi": settings}).to_string(),
+    )
+}
+
+#[test]
+fn models_lists_gemini_api_immediately_between_vertex_and_antigravity()
+-> Result<(), Box<dyn std::error::Error>> {
+    let home = TempDir::new()?;
+    let output = gemini_command(&home, &["models"]).output()?;
+
+    assert!(output.status.success());
+    let stdout = String::from_utf8(output.stdout)?;
+    let lines: Vec<_> = stdout.lines().collect();
+    assert!(
+        lines.windows(3).any(|group| group[0].starts_with("vertex:")
+            && group[1].starts_with("google-ai:")
+            && group[2].starts_with("antigravity:")),
+        "{stdout}"
+    );
+    assert!(lines.contains(&"google-ai: google-ai/gemini-4-argon, google-ai/gemini-4-carbon, google-ai/gemini-4-hydrogen, google-ai/gemini-4-neon"), "{stdout}");
+    Ok(())
+}
+
+#[test]
+fn gemini_auth_status_prints_key_source_but_not_the_key() -> Result<(), Box<dyn std::error::Error>>
+{
+    let home = TempDir::new()?;
+    let file_key = "synthetic-file-gemini-key";
+    let gemini_key = "synthetic-gemini-env-key";
+    let proxy_key = "synthetic-proxy-env-key";
+    write_gemini_config(
+        &home,
+        serde_json::json!({
+            "apiKey": file_key,
+            "baseUrl": "http://127.0.0.1:8080/relay",
+            "apiVersion": "v1beta",
+        }),
+    )?;
+
+    for (source, overrides) in [
+        ("googleAi.apiKey", &[][..]),
+        ("GEMINI_API_KEY", &[("GEMINI_API_KEY", gemini_key)][..]),
+        (
+            "CCP_GOOGLE_AI_API_KEY",
+            &[
+                ("CCP_GOOGLE_AI_API_KEY", proxy_key),
+                ("GEMINI_API_KEY", gemini_key),
+            ][..],
+        ),
+    ] {
+        let mut command = gemini_command(&home, &["google-ai", "auth", "status"]);
+        for (name, value) in overrides {
+            command.env(name, value);
+        }
+        let output = command.output()?;
+
+        assert!(output.status.success(), "{source}");
+        let stdout = String::from_utf8(output.stdout)?;
+        let stderr = String::from_utf8(output.stderr)?;
+        for line in [
+            "API key configured: true",
+            &format!("Source: {source}"),
+            "Base URL: http://127.0.0.1:8080/relay",
+            "API version: v1beta",
+        ] {
+            assert!(
+                stdout.lines().any(|actual| actual == line),
+                "missing {line}: {stdout}"
+            );
+        }
+        for key in [file_key, gemini_key, proxy_key] {
+            for text in [&stdout, &stderr] {
+                assert!(!text.contains(key));
+                assert!(!text.contains(&key[..12]));
+            }
+        }
+    }
+    Ok(())
+}
+
+#[test]
+fn gemini_auth_status_rejects_a_header_incompatible_key_without_disclosing_it()
+-> Result<(), Box<dyn std::error::Error>> {
+    let home = TempDir::new()?;
+    let key = "synthetic-invalid-key\n";
+    let output = gemini_command(&home, &["google-ai", "auth", "status"])
+        .env("GEMINI_API_KEY", key)
+        .output()?;
+
+    assert_eq!(output.status.code(), Some(2));
+    let text = String::from_utf8(output.stdout)? + &String::from_utf8(output.stderr)?;
+    assert!(text.contains("GEMINI_API_KEY") && text.contains("HTTP header value"));
+    assert!(!text.contains(key));
+    assert!(!text.contains(&key[..12]));
+    Ok(())
+}
+
+#[test]
+fn gemini_auth_commands_explain_key_setup_and_ignore_google_api_key()
+-> Result<(), Box<dyn std::error::Error>> {
+    let home = TempDir::new()?;
+    for action in ["status", "login", "device", "logout"] {
+        let output = gemini_command(&home, &["google-ai", "auth", action])
+            .env("GOOGLE_API_KEY", "synthetic-ignored-google-key")
+            .output()?;
+
+        assert!(!output.status.success(), "{action}");
+        let text = String::from_utf8(output.stdout)? + &String::from_utf8(output.stderr)?;
+        for expected in [
+            "CCP_GOOGLE_AI_API_KEY",
+            "GEMINI_API_KEY",
+            "googleAi.apiKey",
+            "GOOGLE_API_KEY is not read",
+        ] {
+            assert!(text.contains(expected), "{action}: {text}");
+        }
+        if action == "status" {
+            assert!(text.contains("API key configured: false"), "{text}");
+            assert!(!text.contains("Source:"), "{text}");
+        } else {
+            assert!(text.contains("Gemini API uses an API key"), "{text}");
+        }
+        assert!(!text.contains("synthetic-ig"));
+    }
+    Ok(())
+}
+
+#[test]
+fn gemini_auth_status_names_legacy_settings_and_endpoint_migration()
+-> Result<(), Box<dyn std::error::Error>> {
+    let home = TempDir::new()?;
+    let command = || gemini_command(&home, &["google-ai", "auth", "status"]);
+    for (field, name, replacement) in [
+        (
+            "clientId",
+            "CCP_GOOGLE_AI_CLIENT_ID",
+            "CCP_ANTIGRAVITY_CLIENT_ID",
+        ),
+        (
+            "clientSecret",
+            "CCP_GOOGLE_AI_CLIENT_SECRET",
+            "CCP_ANTIGRAVITY_CLIENT_SECRET",
+        ),
+        (
+            "userAgent",
+            "CCP_GOOGLE_AI_USER_AGENT",
+            "CCP_ANTIGRAVITY_USER_AGENT",
+        ),
+    ] {
+        write_gemini_config(&home, serde_json::json!({(field): null}))?;
+        command().assert().code(2).stdout(
+            contains(format!("googleAi.{field}")).and(contains(format!("antigravity.{field}"))),
+        );
+        write_gemini_config(
+            &home,
+            serde_json::json!({"clientIdx": false, "apiKey": "synthetic-near-match-key"}),
+        )?;
+        command()
+            .env(name, "")
+            .assert()
+            .code(2)
+            .stdout(contains(name).and(contains(replacement)));
+        command()
+            .env("CCP_GOOGLE_AI_CLIENT_IDX", "")
+            .assert()
+            .success();
+    }
+    for base in [
+        "https://cloudcode-pa.googleapis.com",
+        "https://daily-cloudcode-pa.googleapis.com",
+    ] {
+        command()
+            .env("CCP_GOOGLE_AI_BASE_URL", base)
+            .assert()
+            .code(2)
+            .stdout(
+                contains("CCP_GOOGLE_AI_BASE_URL").and(contains("renamed antigravity provider")),
+            );
+    }
+    Ok(())
+}
+
+#[cfg(unix)]
+#[test]
+fn gemini_requests_and_auth_commands_leave_the_legacy_auth_file_alone()
+-> Result<(), Box<dyn std::error::Error>> {
+    let home = TempDir::new()?;
+    let old_dir = home.path().join("config/google-ai");
+    std::fs::create_dir_all(&old_dir)?;
+    let auth = old_dir.join("auth.json");
+    let old_contents = r#"{"access_token":"synthetic-old-access-token","refresh_token":"synthetic-old-refresh-token","expires_at_ms":4102444800000}"#;
+    std::fs::write(&auth, old_contents)?;
+    let mtime = std::fs::metadata(&auth)?.modified()?;
+    let port = TcpListener::bind("127.0.0.1:0")?.local_addr()?.port();
+    let child = gemini_process(
+        &home,
+        &["serve", "--no-monitor", "--port", &port.to_string()],
+    )
+    .stdin(Stdio::null())
+    .stdout(Stdio::null())
+    .stderr(Stdio::piped())
+    .spawn()?;
+    let mut child = ChildGuard(child);
+    drop(wait_for_service(&mut child, port)?);
+
+    let response = post_raw(
+        port,
+        r#"{"model":"google-ai/gemini-4-neon","max_tokens":64,"messages":[{"role":"user","content":"hello"}]}"#,
+    )?;
+    assert!(response.starts_with("HTTP/1.1 401"), "{response}");
+    assert!(
+        response.contains("Gemini API key is not configured"),
+        "{response}"
+    );
+    assert!(!response.contains("synthetic-old"));
+    for action in ["status", "login", "device", "logout"] {
+        let output = gemini_command(&home, &["google-ai", "auth", action]).output()?;
+        assert!(!output.status.success(), "{action}");
+        let text = String::from_utf8(output.stdout)? + &String::from_utf8(output.stderr)?;
+        assert!(!text.contains("synthetic-old"));
+        assert!(!text.contains("auth.json"));
+        assert_eq!(std::fs::read_to_string(&auth)?, old_contents, "{action}");
+        assert_eq!(std::fs::metadata(&auth)?.modified()?, mtime, "{action}");
+    }
+    assert_eq!(std::fs::read_dir(old_dir)?.count(), 1);
     Ok(())
 }
 
