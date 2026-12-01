@@ -19,7 +19,9 @@ use serde::Serialize;
 use serde_json::{Value, json};
 use tokio::sync::Mutex;
 
-use crate::config::{GOOGLE_AI_DEFAULT_BASE_URL, GOOGLE_AI_FALLBACK_BASE_URL, GoogleAiSettings};
+use crate::config::{
+    ANTIGRAVITY_DEFAULT_BASE_URL, ANTIGRAVITY_FALLBACK_BASE_URL, AntigravitySettings,
+};
 use crate::providers::vertex::client::{
     ERROR_BODY_TIMEOUT, MAX_ERROR_BODY_BYTES, RESPONSE_HEADER_TIMEOUT, client_builder,
     read_bounded, redact_for_capture, safe_response_headers,
@@ -125,7 +127,7 @@ impl InteractionsClient {
     /// # Errors
     ///
     /// Fails when the TLS configuration cannot be built.
-    pub fn new(settings: &GoogleAiSettings) -> anyhow::Result<Self> {
+    pub fn new(settings: &AntigravitySettings) -> anyhow::Result<Self> {
         Ok(Self::with_client(
             client_builder().http1_only().build()?,
             settings,
@@ -134,9 +136,9 @@ impl InteractionsClient {
 
     /// A client around `client`, for tests against a local upstream (point
     /// the settings' base URL at it).
-    pub fn with_client(client: reqwest::Client, settings: &GoogleAiSettings) -> Self {
-        let fallback_base_url = (settings.base_url == GOOGLE_AI_DEFAULT_BASE_URL)
-            .then(|| GOOGLE_AI_FALLBACK_BASE_URL.to_string());
+    pub fn with_client(client: reqwest::Client, settings: &AntigravitySettings) -> Self {
+        let fallback_base_url = (settings.base_url == ANTIGRAVITY_DEFAULT_BASE_URL)
+            .then(|| ANTIGRAVITY_FALLBACK_BASE_URL.to_string());
         Self {
             client,
             base_url: settings.base_url.clone(),
@@ -411,7 +413,7 @@ impl InteractionsClient {
                     &json!({
                         "method": "POST",
                         "url": url.as_str(),
-                        "provider": "google-ai",
+                        "provider": "antigravity",
                         "transport": "http",
                         "headers": {
                             "authorization": "[redacted]",
@@ -607,20 +609,20 @@ mod tests {
 
     #[test]
     fn default_base_url_enables_fallback_to_cloudcode_pa() {
-        let default_settings = GoogleAiSettings {
-            base_url: GOOGLE_AI_DEFAULT_BASE_URL.to_string(),
-            client: crate::config::GoogleAiClient::built_in(),
+        let default_settings = AntigravitySettings {
+            base_url: ANTIGRAVITY_DEFAULT_BASE_URL.to_string(),
+            client: crate::config::AntigravityClient::built_in(),
             user_agent: "antigravity/1.104.0".to_string(),
         };
         let client = InteractionsClient::with_client(reqwest::Client::new(), &default_settings);
         assert_eq!(
             client.fallback_base_url.as_deref(),
-            Some(GOOGLE_AI_FALLBACK_BASE_URL)
+            Some(ANTIGRAVITY_FALLBACK_BASE_URL)
         );
 
-        let custom_settings = GoogleAiSettings {
+        let custom_settings = AntigravitySettings {
             base_url: "https://custom-cloudcode.example".to_string(),
-            client: crate::config::GoogleAiClient::built_in(),
+            client: crate::config::AntigravityClient::built_in(),
             user_agent: "antigravity/1.104.0".to_string(),
         };
         let custom_client =
@@ -671,9 +673,9 @@ mod tests {
                 .await
                 .unwrap();
         });
-        let settings_503 = GoogleAiSettings {
+        let settings_503 = AntigravitySettings {
             base_url: format!("http://{primary_addr}"),
-            client: crate::config::GoogleAiClient::built_in(),
+            client: crate::config::AntigravityClient::built_in(),
             user_agent: "antigravity/1.104.0".to_string(),
         };
         let client_503 = InteractionsClient::with_client(
@@ -698,9 +700,9 @@ mod tests {
         let dead_listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let dead_addr = dead_listener.local_addr().unwrap();
         drop(dead_listener);
-        let settings_unreachable = GoogleAiSettings {
+        let settings_unreachable = AntigravitySettings {
             base_url: format!("http://{dead_addr}"),
-            client: crate::config::GoogleAiClient::built_in(),
+            client: crate::config::AntigravityClient::built_in(),
             user_agent: "antigravity/1.104.0".to_string(),
         };
         let client_unreachable = InteractionsClient::with_client(
@@ -767,9 +769,9 @@ mod tests {
     }
 
     fn discovery_client(base_url: &str) -> InteractionsClient {
-        let settings = GoogleAiSettings {
+        let settings = AntigravitySettings {
             base_url: base_url.to_string(),
-            client: crate::config::GoogleAiClient::built_in(),
+            client: crate::config::AntigravityClient::built_in(),
             user_agent: "antigravity/1.104.0".to_string(),
         };
         InteractionsClient::with_client(client_builder().no_proxy().build().unwrap(), &settings)

@@ -2449,16 +2449,16 @@ mod muse {
     }
 }
 
-mod google_ai {
+mod antigravity {
     use super::*;
     use claude_code_proxy::auth::InMemoryAuthStore;
-    use claude_code_proxy::config::{GoogleAiClient, GoogleAiSettings};
-    use claude_code_proxy::providers::google_ai::GoogleAiProvider;
-    use claude_code_proxy::providers::google_ai::auth::manager::GoogleAiAuthManager;
-    use claude_code_proxy::providers::google_ai::auth::token_store::{
-        GoogleAiTokenStore, StoredAuth,
+    use claude_code_proxy::config::{AntigravityClient, AntigravitySettings};
+    use claude_code_proxy::providers::antigravity::AntigravityProvider;
+    use claude_code_proxy::providers::antigravity::auth::manager::AntigravityAuthManager;
+    use claude_code_proxy::providers::antigravity::auth::token_store::{
+        AntigravityTokenStore, StoredAuth,
     };
-    use claude_code_proxy::providers::google_ai::client::InteractionsClient;
+    use claude_code_proxy::providers::antigravity::client::InteractionsClient;
     use claude_code_proxy::providers::vertex::client::client_builder;
 
     const TOKEN: &str = "ya29.synthetic-plan-server-token-5e6f7a";
@@ -2516,16 +2516,16 @@ mod google_ai {
         let addr = listener.local_addr().unwrap();
         tokio::spawn(async move { axum::serve(listener, upstream).await.unwrap() });
 
-        let client = GoogleAiClient {
+        let client = AntigravityClient {
             client_id: "synthetic-server-client".to_string(),
             client_secret: "synthetic-server-secret".to_string(),
         };
-        let settings = GoogleAiSettings {
+        let settings = AntigravitySettings {
             base_url: format!("http://{addr}"),
             client: client.clone(),
             user_agent: "synthetic-agent/1".to_string(),
         };
-        let store = GoogleAiTokenStore::new(InMemoryAuthStore::new());
+        let store = AntigravityTokenStore::new(InMemoryAuthStore::new());
         store
             .save_auth(StoredAuth {
                 access: TOKEN.to_string(),
@@ -2538,12 +2538,13 @@ mod google_ai {
             })
             .unwrap();
         let auth =
-            GoogleAiAuthManager::with_token_url(store, client, "http://127.0.0.1:9/token").unwrap();
+            AntigravityAuthManager::with_token_url(store, client, "http://127.0.0.1:9/token")
+                .unwrap();
         let interactions = InteractionsClient::with_client(
             client_builder().no_proxy().build().unwrap(),
             &settings,
         );
-        let provider = GoogleAiProvider::with_parts(settings, interactions, auth);
+        let provider = AntigravityProvider::with_parts(settings, interactions, auth);
         let providers: Vec<Arc<dyn Provider>> = vec![Arc::new(provider)];
         (
             Arc::new(Registry::from_providers(AliasProvider::Codex, providers)),
@@ -2578,7 +2579,7 @@ mod google_ai {
     #[tokio::test]
     async fn openai_routes_answer_from_the_plan_streaming_and_not() {
         let (registry, bodies) = registry().await;
-        let model = "google-ai/gemini-4-neon";
+        let model = "antigravity/gemini-4-neon";
         let (status, body) = post_json(
             app_with_options(registry.clone(), None, true),
             "/v1/chat/completions",
@@ -2647,11 +2648,11 @@ mod google_ai {
     #[tokio::test]
     async fn a_listed_name_with_another_upstream_id_is_echoed_per_route() {
         let (registry, bodies) = registry().await;
-        let listed = "google-ai/gemini-pro-orchestrator-carbon";
+        let listed = "antigravity/gemini-pro-orchestrator-carbon";
         // The OpenAI-compatible routes name the model the provider resolved:
         // the prefix and Google's ID for the model, which selects the same
         // model.
-        let resolved = "google-ai/gemini-pro-orchestrator";
+        let resolved = "antigravity/gemini-pro-orchestrator";
         let tests = [
             (
                 "/v1/chat/completions",
@@ -2712,7 +2713,7 @@ mod google_ai {
             app_with_options(registry.clone(), None, true),
             "/v1/messages",
             json!({
-                "model": "google-ai/gemini-4-neon",
+                "model": "antigravity/gemini-4-neon",
                 "max_tokens": 64,
                 "tools": tools_with_the_advisor(),
                 "messages": [{"role": "user", "content": "Say ok"}]
@@ -2745,7 +2746,7 @@ mod google_ai {
             app_with_options(registry.clone(), None, true),
             "/v1/messages/count_tokens",
             json!({
-                "model": "google-ai/gemini-4-neon",
+                "model": "antigravity/gemini-4-neon",
                 "tools": tools_with_the_advisor(),
                 "messages": [{"role": "user", "content": "Say ok"}]
             }),

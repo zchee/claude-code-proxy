@@ -6,7 +6,7 @@ use crate::auth::{AuthStorage, FileAuthStore};
 use crate::paths;
 
 /// The provider directory the credential is stored under.
-const PROVIDER_DIR: &str = "google-ai";
+const PROVIDER_DIR: &str = "antigravity";
 
 /// A Google AI Ultra plan sign-in.
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -48,7 +48,7 @@ impl std::fmt::Debug for StoredAuth {
 }
 
 /// Loads and saves the [`StoredAuth`].
-pub struct GoogleAiTokenStore<S: AuthStorage<StoredAuth>> {
+pub struct AntigravityTokenStore<S: AuthStorage<StoredAuth>> {
     store: S,
     /// A synthetic native credential, so a test can exercise the native
     /// fallback without reading the developer's `$HOME` or Keychain.
@@ -56,7 +56,7 @@ pub struct GoogleAiTokenStore<S: AuthStorage<StoredAuth>> {
     native_override: Option<StoredAuth>,
 }
 
-impl<S: AuthStorage<StoredAuth>> GoogleAiTokenStore<S> {
+impl<S: AuthStorage<StoredAuth>> AntigravityTokenStore<S> {
     /// Wraps a storage backend.
     pub fn new(store: S) -> Self {
         Self {
@@ -90,7 +90,7 @@ impl<S: AuthStorage<StoredAuth>> GoogleAiTokenStore<S> {
             return Ok(None);
         }
         let path = self.store.path();
-        if path.ends_with("google-ai/auth.json") || path.ends_with("google-ai\\auth.json") {
+        if path.ends_with("antigravity/auth.json") || path.ends_with("antigravity\\auth.json") {
             return Ok(self.native_auth());
         }
         Ok(None)
@@ -294,13 +294,13 @@ pub(crate) fn parse_agy_native_auth(raw: &str) -> Option<StoredAuth> {
     })
 }
 
-/// The store at `<config dir>/google-ai/auth.json`. The provider is new,
-/// so there is no legacy location to read from.
-pub fn file_store() -> GoogleAiTokenStore<FileAuthStore<StoredAuth>> {
+/// The store at `<config dir>/antigravity/auth.json`. A sign-in that earlier
+/// builds stored under another directory name is not read or moved.
+pub fn file_store() -> AntigravityTokenStore<FileAuthStore<StoredAuth>> {
     let path = paths::provider_auth_file(PROVIDER_DIR)
         .to_string_lossy()
         .into_owned();
-    GoogleAiTokenStore::new(FileAuthStore::new(path.clone(), path))
+    AntigravityTokenStore::new(FileAuthStore::new(path.clone(), path))
 }
 
 #[cfg(test)]
@@ -328,7 +328,7 @@ mod tests {
             .join("auth.json")
             .to_string_lossy()
             .into_owned();
-        let store = GoogleAiTokenStore::new(FileAuthStore::new(path.clone(), path.clone()));
+        let store = AntigravityTokenStore::new(FileAuthStore::new(path.clone(), path.clone()));
         assert_eq!(store.load_auth().unwrap(), None);
 
         store.save_auth(auth()).unwrap();
@@ -418,7 +418,7 @@ mod tests {
             dpop_nonce: None,
             project_id: None,
         };
-        let store = GoogleAiTokenStore::with_native_override(
+        let store = AntigravityTokenStore::with_native_override(
             FileAuthStore::new(path.clone(), path.clone()),
             Some(native.clone()),
         );
@@ -464,7 +464,7 @@ mod tests {
             .join("auth.json")
             .to_string_lossy()
             .into_owned();
-        let store = GoogleAiTokenStore::with_native_override(
+        let store = AntigravityTokenStore::with_native_override(
             FileAuthStore::new(path.clone(), path),
             Some(native()),
         );
@@ -500,7 +500,7 @@ mod tests {
             .join("auth.json")
             .to_string_lossy()
             .into_owned();
-        let store = GoogleAiTokenStore::with_native_override(
+        let store = AntigravityTokenStore::with_native_override(
             FileAuthStore::new(path.clone(), path),
             Some(native()),
         );
@@ -525,7 +525,7 @@ mod tests {
             .to_string_lossy()
             .into_owned();
         let marker = dir.path().join(PROVIDER_DIR).join("logged-out");
-        let store = GoogleAiTokenStore::with_native_override(
+        let store = AntigravityTokenStore::with_native_override(
             FileAuthStore::new(path.clone(), path.clone()),
             Some(native()),
         );
