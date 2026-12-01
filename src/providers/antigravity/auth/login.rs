@@ -11,10 +11,10 @@ use base64::Engine;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use url::Url;
 
-use super::token_store::{GoogleAiTokenStore, StoredAuth};
+use super::token_store::{AntigravityTokenStore, StoredAuth};
 use super::{AUTHORIZE_URL, QUOTA_SCOPE, SCOPES, TOKEN_URL, TokenReply, access_expiry_ms, now_ms};
 use crate::auth::AuthStorage;
-use crate::config::GoogleAiClient;
+use crate::config::AntigravityClient;
 use crate::providers::grok::auth::pkce::{PkceCodes, generate_pkce, generate_state};
 use crate::providers::vertex::sanitize::redact_secrets;
 
@@ -36,8 +36,8 @@ const CALLBACK_FAILED_PAGE: &str =
 /// runs on another machine, the user can paste the URL it ended on into the
 /// terminal instead.
 pub fn login<S: AuthStorage<StoredAuth>>(
-    client: &GoogleAiClient,
-    store: &GoogleAiTokenStore<S>,
+    client: &AntigravityClient,
+    store: &AntigravityTokenStore<S>,
 ) -> anyhow::Result<()> {
     let session = SignInSession::start(client, TOKEN_URL)?;
     let auth_url = session.authorize_url(AUTHORIZE_URL)?;
@@ -65,7 +65,7 @@ pub fn login<S: AuthStorage<StoredAuth>>(
 
 /// One sign-in attempt: the listener and the secrets the response must match.
 struct SignInSession<'a> {
-    client: &'a GoogleAiClient,
+    client: &'a AntigravityClient,
     token_url: String,
     http: reqwest::blocking::Client,
     listener: TcpListener,
@@ -76,7 +76,7 @@ struct SignInSession<'a> {
 }
 
 impl<'a> SignInSession<'a> {
-    fn start(client: &'a GoogleAiClient, token_url: &str) -> anyhow::Result<Self> {
+    fn start(client: &'a AntigravityClient, token_url: &str) -> anyhow::Result<Self> {
         // Loopback only, on a free port: Desktop app clients accept any port,
         // and 0.0.0.0 is not allowed.
         let listener = TcpListener::bind("127.0.0.1:0")?;

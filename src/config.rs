@@ -50,12 +50,11 @@ struct FileConfig {
     pub opencode: Option<OpenCodeConfig>,
     pub vertex: Option<VertexConfig>,
     pub lmstudio: Option<LmStudioConfig>,
-    #[serde(rename = "googleAi")]
-    pub google_ai: Option<GoogleAiConfig>,
+    pub antigravity: Option<AntigravityConfig>,
 }
 
 #[derive(Deserialize, Clone)]
-struct GoogleAiConfig {
+struct AntigravityConfig {
     #[serde(rename = "clientId")]
     pub client_id: Option<String>,
     #[serde(rename = "clientSecret")]
@@ -397,17 +396,17 @@ pub fn config_override_summary_lines(cfg: &LoadedConfig) -> Vec<String> {
     } else if env.contains_key("LM_API_TOKEN") {
         out.push("lmstudio.apiKey (LM Studio env)".to_string());
     }
-    if env.contains_key("CCP_GOOGLE_AI_CLIENT_ID") {
-        out.push("googleAi.clientId (env)".to_string());
+    if env.contains_key("CCP_ANTIGRAVITY_CLIENT_ID") {
+        out.push("antigravity.clientId (env)".to_string());
     }
-    if env.contains_key("CCP_GOOGLE_AI_CLIENT_SECRET") {
-        out.push("googleAi.clientSecret (env)".to_string());
+    if env.contains_key("CCP_ANTIGRAVITY_CLIENT_SECRET") {
+        out.push("antigravity.clientSecret (env)".to_string());
     }
-    if env.contains_key("CCP_GOOGLE_AI_BASE_URL") {
-        out.push("googleAi.baseUrl (env)".to_string());
+    if env.contains_key("CCP_ANTIGRAVITY_BASE_URL") {
+        out.push("antigravity.baseUrl (env)".to_string());
     }
-    if env.contains_key("CCP_GOOGLE_AI_USER_AGENT") {
-        out.push("googleAi.userAgent (env)".to_string());
+    if env.contains_key("CCP_ANTIGRAVITY_USER_AGENT") {
+        out.push("antigravity.userAgent (env)".to_string());
     }
     for (key, setting) in vertex_settings {
         match setting.map(|setting| setting.source) {
@@ -2268,16 +2267,16 @@ fn lmstudio_origin(value: &str) -> Result<String, &'static str> {
 // ---------------------------------------------------------------------------
 
 /// The primary Cloud Code PA base URL the Google AI Ultra plan models are called at.
-pub const GOOGLE_AI_DEFAULT_BASE_URL: &str = "https://daily-cloudcode-pa.googleapis.com";
+pub const ANTIGRAVITY_DEFAULT_BASE_URL: &str = "https://daily-cloudcode-pa.googleapis.com";
 
 /// The fallback Cloud Code PA base URL used when the primary daily endpoint is
 /// unreachable or returns a 5xx status.
-pub const GOOGLE_AI_FALLBACK_BASE_URL: &str = "https://cloudcode-pa.googleapis.com";
+pub const ANTIGRAVITY_FALLBACK_BASE_URL: &str = "https://cloudcode-pa.googleapis.com";
 
 /// A Google `Desktop app` OAuth client for the Google AI Ultra plan: the
 /// built-in one, or one the user registered and configured.
 #[derive(Clone, PartialEq, Eq)]
-pub struct GoogleAiClient {
+pub struct AntigravityClient {
     /// The OAuth client id.
     pub client_id: String,
     /// The OAuth client secret. Google treats an installed app's secret as
@@ -2285,9 +2284,9 @@ pub struct GoogleAiClient {
     pub client_secret: String,
 }
 
-impl std::fmt::Debug for GoogleAiClient {
+impl std::fmt::Debug for AntigravityClient {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("GoogleAiClient")
+        f.debug_struct("AntigravityClient")
             .field("client_id", &self.client_id)
             .field("client_secret", &"<redacted>")
             .finish()
@@ -2296,18 +2295,18 @@ impl std::fmt::Debug for GoogleAiClient {
 
 /// The Google AI Ultra plan settings of this process.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct GoogleAiSettings {
+pub struct AntigravitySettings {
     /// The Gemini API base URL, without a trailing slash.
     pub base_url: String,
     /// The OAuth client: the configured one, else the built-in one.
-    pub client: GoogleAiClient,
+    pub client: AntigravityClient,
     /// The `User-Agent` of every model call: the configured one, else
-    /// [`google_ai_default_user_agent`].
+    /// [`antigravity_default_user_agent`].
     pub user_agent: String,
 }
 
 /// The `User-Agent` model calls send when none is configured.
-pub fn google_ai_default_user_agent() -> String {
+pub fn antigravity_default_user_agent() -> String {
     let goos = match std::env::consts::OS {
         "macos" => "darwin",
         other => other,
@@ -2322,10 +2321,10 @@ pub fn google_ai_default_user_agent() -> String {
     )
 }
 
-impl GoogleAiClient {
+impl AntigravityClient {
     /// The built-in client the proxy uses when none is configured.
     pub fn built_in() -> Self {
-        use crate::providers::google_ai::auth::client;
+        use crate::providers::antigravity::auth::client;
         Self {
             client_id: client::built_in_client_id().to_string(),
             client_secret: client::built_in_client_secret().to_string(),
@@ -2336,27 +2335,27 @@ impl GoogleAiClient {
 /// The Google AI Ultra plan settings of this process. A setting that is
 /// present but invalid, or a client with only one of its id and secret, is an
 /// error naming the setting.
-pub fn google_ai_settings() -> anyhow::Result<GoogleAiSettings> {
+pub fn antigravity_settings() -> anyhow::Result<AntigravitySettings> {
     let env: HashMap<_, _> = std::env::vars().collect();
-    resolve_google_ai_settings(&env, &paths::config_dir())
+    resolve_antigravity_settings(&env, &paths::config_dir())
 }
 
 /// Resolves the Google AI Ultra plan settings with env over config.json over
 /// the defaults, one setting at a time. Blank values count as unset, as for
 /// the other providers. The client id and secret replace the built-in client
 /// only together.
-pub fn resolve_google_ai_settings(
+pub fn resolve_antigravity_settings(
     env: &HashMap<String, String>,
     config_dir: &Path,
-) -> anyhow::Result<GoogleAiSettings> {
-    let file = read_file_config(config_dir).and_then(|file| file.google_ai);
+) -> anyhow::Result<AntigravitySettings> {
+    let file = read_file_config(config_dir).and_then(|file| file.antigravity);
     let set = |raw: &String| {
         let trimmed = raw.trim();
         (!trimmed.is_empty()).then(|| trimmed.to_string())
     };
     let pick = |env_name: &str,
                 file_key: &str,
-                from_file: fn(&GoogleAiConfig) -> Option<&String>|
+                from_file: fn(&AntigravityConfig) -> Option<&String>|
      -> Option<(String, String)> {
         match env.get(env_name).and_then(set) {
             Some(value) => Some((value, env_name.to_string())),
@@ -2364,43 +2363,43 @@ pub fn resolve_google_ai_settings(
                 .as_ref()
                 .and_then(from_file)
                 .and_then(set)
-                .map(|value| (value, format!("googleAi.{file_key} in config.json"))),
+                .map(|value| (value, format!("antigravity.{file_key} in config.json"))),
         }
     };
 
-    let base_url = match pick("CCP_GOOGLE_AI_BASE_URL", "baseUrl", |file| {
+    let base_url = match pick("CCP_ANTIGRAVITY_BASE_URL", "baseUrl", |file| {
         file.base_url.as_ref()
     }) {
-        Some((value, setting)) => google_ai_base_url(&value).map_err(|reason| {
+        Some((value, setting)) => antigravity_base_url(&value).map_err(|reason| {
             anyhow::anyhow!("Invalid Google AI Ultra plan setting {setting}: {reason}")
         })?,
-        None => GOOGLE_AI_DEFAULT_BASE_URL.to_string(),
+        None => ANTIGRAVITY_DEFAULT_BASE_URL.to_string(),
     };
 
-    let client_id = pick("CCP_GOOGLE_AI_CLIENT_ID", "clientId", |file| {
+    let client_id = pick("CCP_ANTIGRAVITY_CLIENT_ID", "clientId", |file| {
         file.client_id.as_ref()
     });
-    let client_secret = pick("CCP_GOOGLE_AI_CLIENT_SECRET", "clientSecret", |file| {
+    let client_secret = pick("CCP_ANTIGRAVITY_CLIENT_SECRET", "clientSecret", |file| {
         file.client_secret.as_ref()
     });
     let client = match (client_id, client_secret) {
-        (None, None) => GoogleAiClient::built_in(),
-        (Some((client_id, _)), Some((client_secret, _))) => GoogleAiClient {
+        (None, None) => AntigravityClient::built_in(),
+        (Some((client_id, _)), Some((client_secret, _))) => AntigravityClient {
             client_id,
             client_secret,
         },
         (Some(_), None) => anyhow::bail!(
             "The Google AI Ultra plan OAuth client is incomplete: set \
-             CCP_GOOGLE_AI_CLIENT_SECRET or googleAi.clientSecret in config.json \
+             CCP_ANTIGRAVITY_CLIENT_SECRET or antigravity.clientSecret in config.json \
              next to the client id"
         ),
         (None, Some(_)) => anyhow::bail!(
             "The Google AI Ultra plan OAuth client is incomplete: set \
-             CCP_GOOGLE_AI_CLIENT_ID or googleAi.clientId in config.json \
+             CCP_ANTIGRAVITY_CLIENT_ID or antigravity.clientId in config.json \
              next to the client secret"
         ),
     };
-    let user_agent = match pick("CCP_GOOGLE_AI_USER_AGENT", "userAgent", |file| {
+    let user_agent = match pick("CCP_ANTIGRAVITY_USER_AGENT", "userAgent", |file| {
         file.user_agent.as_ref()
     }) {
         Some((value, setting)) => {
@@ -2409,9 +2408,9 @@ pub fn resolve_google_ai_settings(
             })?;
             value
         }
-        None => google_ai_default_user_agent(),
+        None => antigravity_default_user_agent(),
     };
-    Ok(GoogleAiSettings {
+    Ok(AntigravitySettings {
         base_url,
         client,
         user_agent,
@@ -2421,7 +2420,7 @@ pub fn resolve_google_ai_settings(
 /// Checks the Gemini API base URL and drops trailing slashes. It receives the
 /// access token, so it follows the rule of the other token endpoints; model
 /// paths are appended to it, so it carries no query or fragment.
-fn google_ai_base_url(value: &str) -> Result<String, &'static str> {
+fn antigravity_base_url(value: &str) -> Result<String, &'static str> {
     validate_token_endpoint(value)?;
     let url = url::Url::parse(value).map_err(|_| "not a valid URL")?;
     if url.query().is_some() || url.fragment().is_some() {
@@ -4504,36 +4503,36 @@ mod tests {
     }
 
     #[test]
-    fn google_ai_settings_take_env_over_config_json_over_the_default() {
+    fn antigravity_settings_take_env_over_config_json_over_the_default() {
         let without_file = tempfile::TempDir::new().unwrap();
         let with_file = tempfile::TempDir::new().unwrap();
         fs::write(
             with_file.path().join("config.json"),
-            r#"{"googleAi":{"clientId":"file-client","clientSecret":"file-secret","baseUrl":"https://gemini.example/v1beta//"}}"#,
+            r#"{"antigravity":{"clientId":"file-client","clientSecret":"file-secret","baseUrl":"https://gemini.example/v1beta//"}}"#,
         )
         .unwrap();
-        let client = |id: &str, secret: &str| GoogleAiClient {
+        let client = |id: &str, secret: &str| AntigravityClient {
             client_id: id.to_string(),
             client_secret: secret.to_string(),
         };
-        let settings = |base_url: &str, client: GoogleAiClient| GoogleAiSettings {
+        let settings = |base_url: &str, client: AntigravityClient| AntigravitySettings {
             base_url: base_url.to_string(),
             client,
-            user_agent: google_ai_default_user_agent(),
+            user_agent: antigravity_default_user_agent(),
         };
         // (name, env, config directory, expected settings)
         type Case<'a> = (
             &'a str,
             &'a [(&'a str, &'a str)],
             &'a tempfile::TempDir,
-            GoogleAiSettings,
+            AntigravitySettings,
         );
         let tests: [Case<'_>; 6] = [
             (
                 "default: the built-in client, the public Gemini API",
                 &[],
                 &without_file,
-                settings(GOOGLE_AI_DEFAULT_BASE_URL, GoogleAiClient::built_in()),
+                settings(ANTIGRAVITY_DEFAULT_BASE_URL, AntigravityClient::built_in()),
             ),
             (
                 "config.json, trailing slashes dropped",
@@ -4547,9 +4546,9 @@ mod tests {
             (
                 "env over config.json",
                 &[
-                    ("CCP_GOOGLE_AI_CLIENT_ID", "env-client"),
-                    ("CCP_GOOGLE_AI_CLIENT_SECRET", "env-secret"),
-                    ("CCP_GOOGLE_AI_BASE_URL", "http://127.0.0.1:9/v1beta/"),
+                    ("CCP_ANTIGRAVITY_CLIENT_ID", "env-client"),
+                    ("CCP_ANTIGRAVITY_CLIENT_SECRET", "env-secret"),
+                    ("CCP_ANTIGRAVITY_BASE_URL", "http://127.0.0.1:9/v1beta/"),
                 ],
                 &with_file,
                 settings(
@@ -4559,7 +4558,7 @@ mod tests {
             ),
             (
                 "each setting resolves on its own",
-                &[("CCP_GOOGLE_AI_CLIENT_ID", "env-client")],
+                &[("CCP_ANTIGRAVITY_CLIENT_ID", "env-client")],
                 &with_file,
                 settings(
                     "https://gemini.example/v1beta",
@@ -4569,9 +4568,9 @@ mod tests {
             (
                 "blank values fall through",
                 &[
-                    ("CCP_GOOGLE_AI_CLIENT_ID", " "),
-                    ("CCP_GOOGLE_AI_CLIENT_SECRET", ""),
-                    ("CCP_GOOGLE_AI_BASE_URL", "  "),
+                    ("CCP_ANTIGRAVITY_CLIENT_ID", " "),
+                    ("CCP_ANTIGRAVITY_CLIENT_SECRET", ""),
+                    ("CCP_ANTIGRAVITY_BASE_URL", "  "),
                 ],
                 &with_file,
                 settings(
@@ -4582,30 +4581,30 @@ mod tests {
             (
                 "values are trimmed",
                 &[
-                    ("CCP_GOOGLE_AI_CLIENT_ID", " env-client "),
-                    ("CCP_GOOGLE_AI_CLIENT_SECRET", "\tenv-secret\n"),
+                    ("CCP_ANTIGRAVITY_CLIENT_ID", " env-client "),
+                    ("CCP_ANTIGRAVITY_CLIENT_SECRET", "\tenv-secret\n"),
                 ],
                 &without_file,
                 settings(
-                    GOOGLE_AI_DEFAULT_BASE_URL,
+                    ANTIGRAVITY_DEFAULT_BASE_URL,
                     client("env-client", "env-secret"),
                 ),
             ),
         ];
         for (name, env, config, expected) in tests {
-            let resolved = resolve_google_ai_settings(&lmstudio_env(env), config.path())
+            let resolved = resolve_antigravity_settings(&lmstudio_env(env), config.path())
                 .unwrap_or_else(|error| panic!("{name}: {error}"));
             assert_eq!(resolved, expected, "{name}");
         }
     }
 
     #[test]
-    fn google_ai_half_configured_client_names_the_missing_setting() {
+    fn antigravity_half_configured_client_names_the_missing_setting() {
         let empty = tempfile::TempDir::new().unwrap();
         let secret_only = tempfile::TempDir::new().unwrap();
         fs::write(
             secret_only.path().join("config.json"),
-            r#"{"googleAi":{"clientSecret":"file-secret"}}"#,
+            r#"{"antigravity":{"clientSecret":"file-secret"}}"#,
         )
         .unwrap();
         // (name, env, config directory, missing env var, missing config key)
@@ -4619,31 +4618,31 @@ mod tests {
         let tests: [Case<'_>; 3] = [
             (
                 "id in env, no secret",
-                &[("CCP_GOOGLE_AI_CLIENT_ID", "env-client")],
+                &[("CCP_ANTIGRAVITY_CLIENT_ID", "env-client")],
                 &empty,
-                "CCP_GOOGLE_AI_CLIENT_SECRET",
-                "googleAi.clientSecret",
+                "CCP_ANTIGRAVITY_CLIENT_SECRET",
+                "antigravity.clientSecret",
             ),
             (
                 "secret in env, blank id",
                 &[
-                    ("CCP_GOOGLE_AI_CLIENT_ID", "  "),
-                    ("CCP_GOOGLE_AI_CLIENT_SECRET", "env-secret"),
+                    ("CCP_ANTIGRAVITY_CLIENT_ID", "  "),
+                    ("CCP_ANTIGRAVITY_CLIENT_SECRET", "env-secret"),
                 ],
                 &empty,
-                "CCP_GOOGLE_AI_CLIENT_ID",
-                "googleAi.clientId",
+                "CCP_ANTIGRAVITY_CLIENT_ID",
+                "antigravity.clientId",
             ),
             (
                 "secret in config.json only",
                 &[],
                 &secret_only,
-                "CCP_GOOGLE_AI_CLIENT_ID",
-                "googleAi.clientId",
+                "CCP_ANTIGRAVITY_CLIENT_ID",
+                "antigravity.clientId",
             ),
         ];
         for (name, env, config, missing_env, missing_key) in tests {
-            let error = resolve_google_ai_settings(&lmstudio_env(env), config.path())
+            let error = resolve_antigravity_settings(&lmstudio_env(env), config.path())
                 .expect_err(name)
                 .to_string();
             assert!(error.contains(missing_env), "{name}: {error}");
@@ -4654,7 +4653,7 @@ mod tests {
     }
 
     #[test]
-    fn google_ai_base_urls_that_could_leak_the_token_are_rejected() {
+    fn antigravity_base_urls_that_could_leak_the_token_are_rejected() {
         let empty = tempfile::TempDir::new().unwrap();
         for (base_url, expected) in [
             (
@@ -4669,14 +4668,14 @@ mod tests {
             ("ftp://127.0.0.1/v1beta", "must use https"),
             ("not a url", "not a valid URL"),
         ] {
-            let error = resolve_google_ai_settings(
-                &lmstudio_env(&[("CCP_GOOGLE_AI_BASE_URL", base_url)]),
+            let error = resolve_antigravity_settings(
+                &lmstudio_env(&[("CCP_ANTIGRAVITY_BASE_URL", base_url)]),
                 empty.path(),
             )
             .expect_err(base_url)
             .to_string();
             assert!(
-                error.contains("CCP_GOOGLE_AI_BASE_URL"),
+                error.contains("CCP_ANTIGRAVITY_BASE_URL"),
                 "{base_url}: {error}"
             );
             assert!(error.contains(expected), "{base_url}: {error}");
@@ -4685,49 +4684,53 @@ mod tests {
         let in_file = tempfile::TempDir::new().unwrap();
         fs::write(
             in_file.path().join("config.json"),
-            r#"{"googleAi":{"baseUrl":"http://10.0.0.1/v1beta"}}"#,
+            r#"{"antigravity":{"baseUrl":"http://10.0.0.1/v1beta"}}"#,
         )
         .unwrap();
-        let error = resolve_google_ai_settings(&lmstudio_env(&[]), in_file.path())
+        let error = resolve_antigravity_settings(&lmstudio_env(&[]), in_file.path())
             .expect_err("plain http to a remote host")
             .to_string();
-        assert!(error.contains("googleAi.baseUrl in config.json"), "{error}");
+        assert!(
+            error.contains("antigravity.baseUrl in config.json"),
+            "{error}"
+        );
     }
 
     #[test]
-    fn google_ai_debug_output_hides_the_client_secret() {
-        let settings = GoogleAiSettings {
-            base_url: GOOGLE_AI_DEFAULT_BASE_URL.to_string(),
-            client: GoogleAiClient {
+    fn antigravity_debug_output_hides_the_client_secret() {
+        let settings = AntigravitySettings {
+            base_url: ANTIGRAVITY_DEFAULT_BASE_URL.to_string(),
+            client: AntigravityClient {
                 client_id: "synthetic-client".to_string(),
                 client_secret: "synthetic-secret".to_string(),
             },
-            user_agent: google_ai_default_user_agent(),
+            user_agent: antigravity_default_user_agent(),
         };
         let printed = format!("{settings:?}");
         assert!(!printed.contains("synthetic-secret"), "{printed}");
         assert!(printed.contains("synthetic-client"), "{printed}");
         assert!(printed.contains("<redacted>"), "{printed}");
-        let built_in = format!("{:?}", GoogleAiClient::built_in());
+        let built_in = format!("{:?}", AntigravityClient::built_in());
         assert!(
-            !built_in.contains(crate::providers::google_ai::auth::client::built_in_client_secret()),
+            !built_in
+                .contains(crate::providers::antigravity::auth::client::built_in_client_secret()),
             "the built-in secret is printed"
         );
     }
 
     #[test]
-    fn google_ai_default_settings_carry_the_built_in_client() {
-        use crate::providers::google_ai::auth::client::{
+    fn antigravity_default_settings_carry_the_built_in_client() {
+        use crate::providers::antigravity::auth::client::{
             built_in_client_id, built_in_client_secret,
         };
         let empty = tempfile::TempDir::new().unwrap();
-        let settings = resolve_google_ai_settings(&lmstudio_env(&[]), empty.path()).unwrap();
+        let settings = resolve_antigravity_settings(&lmstudio_env(&[]), empty.path()).unwrap();
         assert_eq!(
             settings.base_url,
             "https://daily-cloudcode-pa.googleapis.com"
         );
         assert_eq!(
-            GOOGLE_AI_FALLBACK_BASE_URL,
+            ANTIGRAVITY_FALLBACK_BASE_URL,
             "https://cloudcode-pa.googleapis.com"
         );
         // `assert!` rather than `assert_eq!`: a failure must not print the
@@ -4744,15 +4747,15 @@ mod tests {
     }
 
     #[test]
-    fn google_ai_user_agent_takes_env_over_config_json_over_the_default() {
+    fn antigravity_user_agent_takes_env_over_config_json_over_the_default() {
         let without_file = tempfile::TempDir::new().unwrap();
         let with_file = tempfile::TempDir::new().unwrap();
         fs::write(
             with_file.path().join("config.json"),
-            r#"{"googleAi":{"userAgent":" file-agent/1 "}}"#,
+            r#"{"antigravity":{"userAgent":" file-agent/1 "}}"#,
         )
         .unwrap();
-        let default = google_ai_default_user_agent();
+        let default = antigravity_default_user_agent();
         assert!(default.starts_with("antigravity/"), "{default}");
         assert!(default.contains("aidev_client;"), "{default}");
         // (name, env, config directory, expected User-Agent)
@@ -4767,26 +4770,26 @@ mod tests {
             ("config.json, trimmed", &[], &with_file, "file-agent/1"),
             (
                 "env over config.json",
-                &[("CCP_GOOGLE_AI_USER_AGENT", "env-agent/2")],
+                &[("CCP_ANTIGRAVITY_USER_AGENT", "env-agent/2")],
                 &with_file,
                 "env-agent/2",
             ),
             (
                 "blank env falls through",
-                &[("CCP_GOOGLE_AI_USER_AGENT", "  ")],
+                &[("CCP_ANTIGRAVITY_USER_AGENT", "  ")],
                 &with_file,
                 "file-agent/1",
             ),
         ];
         for (name, env, config, expected) in tests {
-            let resolved = resolve_google_ai_settings(&lmstudio_env(env), config.path())
+            let resolved = resolve_antigravity_settings(&lmstudio_env(env), config.path())
                 .unwrap_or_else(|error| panic!("{name}: {error}"));
             assert_eq!(resolved.user_agent, expected, "{name}");
         }
     }
 
     #[test]
-    fn google_ai_invalid_user_agent_is_an_error_naming_the_setting() {
+    fn antigravity_invalid_user_agent_is_an_error_naming_the_setting() {
         let empty = tempfile::TempDir::new().unwrap();
         let too_long = format!("synthetic-marker-{}", "a".repeat(240));
         for (value, reason) in [
@@ -4800,15 +4803,17 @@ mod tests {
                 "must contain only printable ASCII characters",
             ),
         ] {
-            let error = resolve_google_ai_settings(
-                &lmstudio_env(&[("CCP_GOOGLE_AI_USER_AGENT", value)]),
+            let error = resolve_antigravity_settings(
+                &lmstudio_env(&[("CCP_ANTIGRAVITY_USER_AGENT", value)]),
                 empty.path(),
             )
             .expect_err(value)
             .to_string();
             assert_eq!(
                 error,
-                format!("Invalid Google AI Ultra plan setting CCP_GOOGLE_AI_USER_AGENT: {reason}"),
+                format!(
+                    "Invalid Google AI Ultra plan setting CCP_ANTIGRAVITY_USER_AGENT: {reason}"
+                ),
                 "{value:?}"
             );
             assert!(!error.contains("synthetic-marker"), "{error}");
@@ -4816,15 +4821,16 @@ mod tests {
         let in_file = tempfile::TempDir::new().unwrap();
         fs::write(
             in_file.path().join("config.json"),
-            serde_json::json!({"googleAi": {"userAgent": "synthetic-marker\tagent"}}).to_string(),
+            serde_json::json!({"antigravity": {"userAgent": "synthetic-marker\tagent"}})
+                .to_string(),
         )
         .unwrap();
-        let error = resolve_google_ai_settings(&lmstudio_env(&[]), in_file.path())
+        let error = resolve_antigravity_settings(&lmstudio_env(&[]), in_file.path())
             .expect_err("a tab in config.json")
             .to_string();
         assert_eq!(
             error,
-            "Invalid Google AI Ultra plan setting googleAi.userAgent in config.json: \
+            "Invalid Google AI Ultra plan setting antigravity.userAgent in config.json: \
              must contain only printable ASCII characters"
         );
     }

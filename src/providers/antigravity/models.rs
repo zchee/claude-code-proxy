@@ -17,7 +17,7 @@
 use serde::Serialize;
 
 /// Prefix that routes a model name to this provider.
-pub const MODEL_PREFIX: &str = "google-ai/";
+pub const MODEL_PREFIX: &str = "antigravity/";
 
 /// Context window of every listed model, in tokens, as Google's model list
 /// gives it. Google's Antigravity documentation gives Gemini 4 Neon up to
@@ -251,7 +251,7 @@ pub fn advertised_models() -> Vec<String> {
         .collect()
 }
 
-/// Resolves a requested name such as `google-ai/gemini-4-neon`.
+/// Resolves a requested name such as `antigravity/gemini-4-neon`.
 ///
 /// The ID after the prefix matches a model in [`MODELS`] by its listed ID or
 /// by its upstream ID, so Google's own ID selects the same model as the name
@@ -315,11 +315,11 @@ mod tests {
         assert_eq!(
             advertised_models(),
             vec![
-                "google-ai/gemini-4-hydrogen",
-                "google-ai/gemini-4-neon",
-                "google-ai/gemini-4-carbon",
-                "google-ai/gemini-pro-orchestrator-carbon",
-                "google-ai/gemini-pro-orchestrator-neon",
+                "antigravity/gemini-4-hydrogen",
+                "antigravity/gemini-4-neon",
+                "antigravity/gemini-4-carbon",
+                "antigravity/gemini-pro-orchestrator-carbon",
+                "antigravity/gemini-pro-orchestrator-neon",
             ]
         );
         for name in advertised_models() {
@@ -334,7 +334,7 @@ mod tests {
         // (requested name, upstream model, min, max, level keys, registered)
         let tests = [
             (
-                "google-ai/gemini-4-hydrogen",
+                "antigravity/gemini-4-hydrogen",
                 "gemini-4-hydrogen",
                 Low,
                 Xhigh,
@@ -342,7 +342,7 @@ mod tests {
                 true,
             ),
             (
-                "google-ai/gemini-4-neon",
+                "antigravity/gemini-4-neon",
                 "gemini-4-neon",
                 Low,
                 Xhigh,
@@ -350,7 +350,7 @@ mod tests {
                 true,
             ),
             (
-                "google-ai/gemini-4-carbon",
+                "antigravity/gemini-4-carbon",
                 "gemini-4-carbon",
                 Low,
                 High,
@@ -358,7 +358,7 @@ mod tests {
                 true,
             ),
             (
-                "google-ai/gemini-pro-orchestrator-carbon",
+                "antigravity/gemini-pro-orchestrator-carbon",
                 "gemini-pro-orchestrator",
                 High,
                 High,
@@ -368,7 +368,7 @@ mod tests {
             // Google's own ID for the Carbon orchestrator selects the same
             // model as the listed name.
             (
-                "google-ai/gemini-pro-orchestrator",
+                "antigravity/gemini-pro-orchestrator",
                 "gemini-pro-orchestrator",
                 High,
                 High,
@@ -376,7 +376,7 @@ mod tests {
                 true,
             ),
             (
-                "google-ai/gemini-pro-orchestrator-neon",
+                "antigravity/gemini-pro-orchestrator-neon",
                 "gemini-pro-orchestrator-neon",
                 Xhigh,
                 Xhigh,
@@ -388,7 +388,7 @@ mod tests {
             // a listed model, the Argon orchestrator, `gemini-3.5-flash-lite`)
             // or not.
             (
-                "google-ai/gemini-4-neon-high",
+                "antigravity/gemini-4-neon-high",
                 "gemini-4-neon-high",
                 Low,
                 High,
@@ -396,7 +396,7 @@ mod tests {
                 false,
             ),
             (
-                "google-ai/gemini-pro-orchestrator-argon",
+                "antigravity/gemini-pro-orchestrator-argon",
                 "gemini-pro-orchestrator-argon",
                 Low,
                 High,
@@ -404,7 +404,7 @@ mod tests {
                 false,
             ),
             (
-                "google-ai/gemini-4-argon",
+                "antigravity/gemini-4-argon",
                 "gemini-4-argon",
                 Low,
                 High,
@@ -412,7 +412,7 @@ mod tests {
                 false,
             ),
             (
-                "google-ai/gemini-3.5-flash-lite",
+                "antigravity/gemini-3.5-flash-lite",
                 "gemini-3.5-flash-lite",
                 Low,
                 High,
@@ -420,7 +420,7 @@ mod tests {
                 false,
             ),
             (
-                "google-ai/gemini-9-unreleased",
+                "antigravity/gemini-9-unreleased",
                 "gemini-9-unreleased",
                 Low,
                 High,
@@ -541,10 +541,10 @@ mod tests {
         let tests = [
             ("gemini-4-neon", "not a Google AI Ultra plan model"),
             ("vertex/gemini-4-neon", "not a Google AI Ultra plan model"),
-            ("google-ai/", "names no model"),
-            ("google-ai/gemini:4", "not a valid Gemini model ID"),
-            ("google-ai/gemini 4", "not a valid Gemini model ID"),
-            ("google-ai/a/b", "not a valid Gemini model ID"),
+            ("antigravity/", "names no model"),
+            ("antigravity/gemini:4", "not a valid Gemini model ID"),
+            ("antigravity/gemini 4", "not a valid Gemini model ID"),
+            ("antigravity/a/b", "not a valid Gemini model ID"),
         ];
         for (name, expected) in tests {
             let error = resolve(name).expect_err(name).to_string();

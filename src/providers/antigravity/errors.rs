@@ -27,9 +27,9 @@ use crate::providers::vertex::sanitize::sanitize_vertex_text;
 
 const PLANS_URL: &str = "https://one.google.com/ai";
 
-const SIGN_IN_AGAIN: &str = "Run `claude-code-proxy google-ai auth login` to sign in again.";
+const SIGN_IN_AGAIN: &str = "Run `claude-code-proxy antigravity auth login` to sign in again.";
 
-const CLIENT_NOT_ALLOWED: &str = "The Google OAuth client this proxy signs in with is not allowed to use the Google AI Ultra plan. Set `CCP_GOOGLE_AI_CLIENT_ID` and `CCP_GOOGLE_AI_CLIENT_SECRET` to a client Google has approved.";
+const CLIENT_NOT_ALLOWED: &str = "The Google OAuth client this proxy signs in with is not allowed to use the Google AI Ultra plan. Set `CCP_ANTIGRAVITY_CLIENT_ID` and `CCP_ANTIGRAVITY_CLIENT_SECRET` to a client Google has approved.";
 
 /// "You've reached today's AI Ultra limit for …".
 static DAILY_MESSAGE: LazyLock<Regex> = LazyLock::new(|| {
@@ -573,7 +573,7 @@ mod tests {
         let error = classify(401, &body, None);
         assert_eq!(
             error.message,
-            "401 Request had invalid authentication credentials. Run `claude-code-proxy google-ai auth login` to sign in again."
+            "401 Request had invalid authentication credentials. Run `claude-code-proxy antigravity auth login` to sign in again."
         );
         assert_eq!(
             (error.status, error.kind),
@@ -590,24 +590,24 @@ mod tests {
             (
                 403,
                 error_info("ACCESS_TOKEN_SCOPE_INSUFFICIENT"),
-                "403 Permission denied. Run `claude-code-proxy google-ai auth login` to sign in again.",
+                "403 Permission denied. Run `claude-code-proxy antigravity auth login` to sign in again.",
             ),
             (
                 403,
                 json!({"error":{"message":"Request had insufficient authentication scopes."}})
                     .to_string(),
-                "403 Request had insufficient authentication scopes. Run `claude-code-proxy google-ai auth login` to sign in again.",
+                "403 Request had insufficient authentication scopes. Run `claude-code-proxy antigravity auth login` to sign in again.",
             ),
             (
                 403,
                 error_info("SERVICE_DISABLED"),
-                "403 Permission denied. The Google OAuth client this proxy signs in with is not allowed to use the Google AI Ultra plan. Set `CCP_GOOGLE_AI_CLIENT_ID` and `CCP_GOOGLE_AI_CLIENT_SECRET` to a client Google has approved.",
+                "403 Permission denied. The Google OAuth client this proxy signs in with is not allowed to use the Google AI Ultra plan. Set `CCP_ANTIGRAVITY_CLIENT_ID` and `CCP_ANTIGRAVITY_CLIENT_SECRET` to a client Google has approved.",
             ),
             (
                 403,
                 json!({"error":{"message":"The OAuth client is not authorized to use this API."}})
                     .to_string(),
-                "403 The OAuth client is not authorized to use this API. The Google OAuth client this proxy signs in with is not allowed to use the Google AI Ultra plan. Set `CCP_GOOGLE_AI_CLIENT_ID` and `CCP_GOOGLE_AI_CLIENT_SECRET` to a client Google has approved.",
+                "403 The OAuth client is not authorized to use this API. The Google OAuth client this proxy signs in with is not allowed to use the Google AI Ultra plan. Set `CCP_ANTIGRAVITY_CLIENT_ID` and `CCP_ANTIGRAVITY_CLIENT_SECRET` to a client Google has approved.",
             ),
             (
                 403,
