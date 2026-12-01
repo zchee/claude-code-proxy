@@ -59,8 +59,8 @@ These settings configure the proxy process. Claude Code client settings such as 
       "mistralai": "us-central1"
     }
   },
-  "googleAi": {
-    "baseUrl": "https://generativelanguage.googleapis.com/v1beta",
+  "antigravity": {
+    "baseUrl": "https://daily-cloudcode-pa.googleapis.com",
     "userAgent": "claude-code-proxy/0.1.48"
   },
   "cursor": {
@@ -217,12 +217,12 @@ Credentials are not configured here. The Google library reads `GOOGLE_APPLICATIO
 
 | Environment | Config key | Default | Purpose |
 | --- | --- | --- | --- |
-| `CCP_GOOGLE_AI_CLIENT_ID` | `googleAi.clientId` | the built-in client | Your own Google OAuth `Desktop app` client ID, set together with the secret. |
-| `CCP_GOOGLE_AI_CLIENT_SECRET` | `googleAi.clientSecret` | the built-in client | Your own client's secret, set together with the ID. |
-| `CCP_GOOGLE_AI_BASE_URL` | `googleAi.baseUrl` | `https://daily-cloudcode-pa.googleapis.com` | The Cloud Code PA base URL. See the [provider's methods and fallback](/providers/google-ai/). |
-| `CCP_GOOGLE_AI_USER_AGENT` | `googleAi.userAgent` | Antigravity CLI user agent for the current OS and architecture | The HTTP `User-Agent` on Cloud Code PA calls: 1 to 256 printable ASCII characters. |
+| `CCP_ANTIGRAVITY_CLIENT_ID` | `antigravity.clientId` | the built-in client | Your own Google OAuth `Desktop app` client ID, set together with the secret. |
+| `CCP_ANTIGRAVITY_CLIENT_SECRET` | `antigravity.clientSecret` | the built-in client | Your own client's secret, set together with the ID. |
+| `CCP_ANTIGRAVITY_BASE_URL` | `antigravity.baseUrl` | `https://daily-cloudcode-pa.googleapis.com` | The Cloud Code PA base URL. See the [provider's methods and fallback](/providers/antigravity/). |
+| `CCP_ANTIGRAVITY_USER_AGENT` | `antigravity.userAgent` | Antigravity CLI user agent for the current OS and architecture | The HTTP `User-Agent` on Cloud Code PA calls: 1 to 256 printable ASCII characters. |
 
-Each setting is taken from the environment, then from `config.json`; an empty value counts as not set. The client ID and secret replace the built-in client only together; one without the other is an error. The base URL receives the access token, so it must use `https` (plain `http` only for a loopback host) and must not contain a user name, a password, a query, or a fragment. A `config.json` that cannot be read or parsed, for example because a setting is not a string, is ignored as a whole, and these settings come from the environment and the defaults. A non-empty invalid value, from the environment or from a parsed `config.json`, is an error that names the setting, not a fallback to the default: a model call with a valid model name and body fails with a 500 naming the setting (a malformed request still gets its 400 first; token counting checks only the model name first, so a body that passes the shared request checks but fails a generation-only rule gets the 500 there), and `google-ai auth login` and `auth status` stop with it, while `auth logout` works regardless. The server reads these settings at startup; the `google-ai auth` commands read them each time they run. See [Google AI Ultra plan](/providers/google-ai/#settings).
+Each setting is taken from the environment, then from `config.json`; an empty value counts as not set. The client ID and secret replace the built-in client only together; one without the other is an error. The base URL receives the access token, so it must use `https` (plain `http` only for a loopback host) and must not contain a user name, a password, a query, or a fragment. A `config.json` that cannot be read or parsed, for example because a setting is not a string, is ignored as a whole, and these settings come from the environment and the defaults. A non-empty invalid value, from the environment or from a parsed `config.json`, is an error that names the setting, not a fallback to the default: a model call with a valid model name and body fails with a 500 naming the setting (a malformed request still gets its 400 first; token counting checks only the model name first, so a body that passes the shared request checks but fails a generation-only rule gets the 500 there), and `antigravity auth login` and `auth status` stop with it, while `auth logout` works regardless. The server reads these settings at startup; the `antigravity auth` commands read them each time they run. See [Google AI Ultra plan](/providers/antigravity/#settings).
 
 ## Cursor Agent
 
