@@ -45,7 +45,7 @@ use crate::anthropic::{
     sse::parse_sse_events,
 };
 use crate::auth::{AuthStorage, FileAuthStore};
-use crate::config::{GoogleAiClient, GoogleAiSettings};
+use crate::config::{AntigravityClient, AntigravitySettings};
 use crate::monitor::usage_from_anthropic_sse;
 use crate::provider::{
     CliHandlers, Generation, GenerationBody, Provider, ProviderError, ProviderErrorKind,
@@ -63,8 +63,8 @@ use crate::providers::vertex::{MAX_BUFFERED_RESPONSE_BYTES, status_for_error_typ
 use crate::registry::normalize_incoming_model;
 use crate::traffic::{StreamTrafficCapture, TrafficCapture};
 
-use self::auth::manager::{GoogleAiAuthError, GoogleAiAuthManager};
-use self::auth::token_store::{GoogleAiTokenStore, StoredAuth, file_store};
+use self::auth::manager::{AntigravityAuthError, AntigravityAuthManager};
+use self::auth::token_store::{AntigravityTokenStore, StoredAuth, file_store};
 use self::client::{InteractionsClient, SendError, byte_stream};
 use self::errors::{classify_discovery_error, classify_error};
 use self::translate::request::prepare_request;
@@ -73,70 +73,70 @@ use self::translate::stream::{
 };
 
 /// Traffic-capture summary of a streaming response.
-const STREAM_SUMMARY_NAME: &str = "061-google-ai-stream-summary";
+const STREAM_SUMMARY_NAME: &str = "061-antigravity-stream-summary";
 
 /// Traffic-capture summary of a non-streaming response.
-const BUFFERED_SUMMARY_NAME: &str = "061-google-ai-buffered-summary";
+const BUFFERED_SUMMARY_NAME: &str = "061-antigravity-buffered-summary";
 
 /// What a model call needs besides the settings.
 struct Ready<S: AuthStorage<StoredAuth>> {
     client: InteractionsClient,
-    auth: GoogleAiAuthManager<S>,
+    auth: AntigravityAuthManager<S>,
 }
 
 /// Builds the [`Ready`] parts from the settings, on the first request.
-type BuildReady<S> = fn(&GoogleAiSettings) -> anyhow::Result<Ready<S>>;
+type BuildReady<S> = fn(&AntigravitySettings) -> anyhow::Result<Ready<S>>;
 
-/// The `google-ai` provider.
-pub struct GoogleAiProvider<S: AuthStorage<StoredAuth> + 'static = FileAuthStore<StoredAuth>> {
+/// The `antigravity` provider.
+pub struct AntigravityProvider<S: AuthStorage<StoredAuth> + 'static = FileAuthStore<StoredAuth>> {
     /// The settings read when the provider was built, or why they are
     /// invalid. An invalid setting is reported by name in every request.
-    settings: Result<GoogleAiSettings, String>,
+    settings: Result<AntigravitySettings, String>,
     ready: OnceLock<Arc<Ready<S>>>,
     build: BuildReady<S>,
 }
 
-impl GoogleAiProvider {
+impl AntigravityProvider {
     /// The server's provider. The settings are read now; the HTTP clients
     /// are built on the first request, because building them loads the
     /// system root certificates and every CLI command builds every
     /// provider.
     pub fn new() -> Self {
         Self::with_settings(
-            crate::config::google_ai_settings().map_err(|error| format!("{error:#}")),
+            crate::config::antigravity_settings().map_err(|error| format!("{error:#}")),
         )
     }
 
     /// A provider for `settings`, signed in through the credential file. An
     /// `Err` is the message every request answers with.
-    pub fn with_settings(settings: Result<GoogleAiSettings, String>) -> Self {
+    pub fn with_settings(settings: Result<AntigravitySettings, String>) -> Self {
         Self {
             settings,
             ready: OnceLock::new(),
             build: |settings| {
                 Ok(Ready {
                     client: InteractionsClient::new(settings)?,
-                    auth: GoogleAiAuthManager::new(file_store(), settings.client.clone())?,
+                    auth: AntigravityAuthManager::new(file_store(), settings.client.clone())?,
                 })
             },
         }
     }
 }
 
-impl Default for GoogleAiProvider {
+impl Default for AntigravityProvider {
     fn default() -> Self {
         Self::new()
     }
 }
 
-impl<S: AuthStorage<StoredAuth> + 'static> GoogleAiProvider<S> {
+impl<S: AuthStorage<StoredAuth> + 'static> AntigravityProvider<S> {
     /// A provider from its parts, for tests against local servers: point the
     /// settings' base URL at a fake Cloud Code PA endpoint and build `auth`
     /// with an in-memory store and the URL of a fake token endpoint.
     pub fn with_parts(
-        settings: GoogleAiSettings,
+        settings: AntigravitySettings,
         client: InteractionsClient,
-        auth: GoogleAiAuthManager<S>,
+        auth: AntigravityAuthManager<S>,
     ) -> Self {
         Self {
             settings: Ok(settings),
@@ -145,7 +145,7 @@ impl<S: AuthStorage<StoredAuth> + 'static> GoogleAiProvider<S> {
         }
     }
 
-    fn settings(&self) -> Result<&GoogleAiSettings, ProviderError> {
+    fn settings(&self) -> Result<&AntigravitySettings, ProviderError> {
         self.settings.as_ref().map_err(|error| {
             ProviderError::new(
                 StatusCode::INTERNAL_SERVER_ERROR,
@@ -282,17 +282,19 @@ fn redactor(token: &str) -> Sanitizer {
 }
 
 /// The answer for a failed sign-in lookup or refresh.
-fn auth_error(error: GoogleAiAuthError) -> Failure {
+fn auth_error(error: AntigravityAuthError) -> Failure {
     let (status, kind) = match &error {
-        GoogleAiAuthError::NotSignedIn
-        | GoogleAiAuthError::ClientChanged
-        | GoogleAiAuthError::SignInAgain => {
+        AntigravityAuthError::NotSignedIn
+        | AntigravityAuthError::ClientChanged
+        | AntigravityAuthError::SignInAgain => {
             (StatusCode::UNAUTHORIZED, ProviderErrorKind::Authentication)
         }
-        GoogleAiAuthError::RefreshFailed { .. } | GoogleAiAuthError::Transport(_) => {
+        AntigravityAuthError::RefreshFailed { .. } | AntigravityAuthError::Transport(_) => {
             (StatusCode::BAD_GATEWAY, ProviderErrorKind::Api)
         }
-        GoogleAiAuthError::Store(_) => (StatusCode::INTERNAL_SERVER_ERROR, ProviderErrorKind::Api),
+        AntigravityAuthError::Store(_) => {
+            (StatusCode::INTERNAL_SERVER_ERROR, ProviderErrorKind::Api)
+        }
     };
     ProviderError::new(status, kind, sanitize_vertex_text(&error.to_string(), &[])).into()
 }
@@ -357,9 +359,9 @@ fn invalid_request(error: impl std::fmt::Display) -> Failure {
 }
 
 #[async_trait]
-impl<S: AuthStorage<StoredAuth> + 'static> Provider for GoogleAiProvider<S> {
+impl<S: AuthStorage<StoredAuth> + 'static> Provider for AntigravityProvider<S> {
     fn name(&self) -> &'static str {
-        "google-ai"
+        "antigravity"
     }
 
     fn supported_models(&self) -> Vec<String> {
@@ -367,7 +369,7 @@ impl<S: AuthStorage<StoredAuth> + 'static> Provider for GoogleAiProvider<S> {
     }
 
     fn cli(&self) -> &'static dyn CliHandlers {
-        &GOOGLE_AI_CLI
+        &ANTIGRAVITY_CLI
     }
 
     async fn handle_messages(&self, body: MessagesRequest, ctx: RequestContext) -> Response {
@@ -624,7 +626,8 @@ impl PlanStream {
         fields.insert("kind".into(), json!(error.kind()));
         fields.insert("error".into(), json!(error.to_string()));
         fields.insert("bytes".into(), json!(self.received));
-        crate::logging::create_logger("google-ai").warn("google_ai_stream_failed", Some(fields));
+        crate::logging::create_logger("antigravity")
+            .warn("antigravity_stream_failed", Some(fields));
     }
 
     fn forward(&mut self, output: &[u8]) {
@@ -904,20 +907,20 @@ where
 // CLI
 // ---------------------------------------------------------------------------
 
-/// `claude-code-proxy google-ai auth ...`.
-pub struct GoogleAiCli;
+/// `claude-code-proxy antigravity auth ...`.
+pub struct AntigravityCli;
 
 /// The provider's CLI handlers.
-pub static GOOGLE_AI_CLI: GoogleAiCli = GoogleAiCli;
+pub static ANTIGRAVITY_CLI: AntigravityCli = AntigravityCli;
 
-impl GoogleAiCli {
+impl AntigravityCli {
     /// The OAuth client in use, from the settings of this process.
-    fn client() -> anyhow::Result<GoogleAiClient> {
-        Ok(crate::config::google_ai_settings()?.client)
+    fn client() -> anyhow::Result<AntigravityClient> {
+        Ok(crate::config::antigravity_settings()?.client)
     }
 }
 
-impl CliHandlers for GoogleAiCli {
+impl CliHandlers for AntigravityCli {
     fn login(&self) -> anyhow::Result<()> {
         let client = Self::client()?;
         let store = file_store();
@@ -956,7 +959,7 @@ struct StatusReport {
     /// The lines to print, in order.
     lines: Vec<String>,
     /// The command's result: `Not authenticated` without a sign-in, the
-    /// [`GoogleAiAuthError::ClientChanged`] error for a sign-in issued to
+    /// [`AntigravityAuthError::ClientChanged`] error for a sign-in issued to
     /// another client, or the error that kept the credential from being read.
     outcome: anyhow::Result<()>,
 }
@@ -965,8 +968,8 @@ struct StatusReport {
 /// auth path is reported before an error, so a sign-in that cannot be used is
 /// never shown as authenticated.
 fn status_report<S: AuthStorage<StoredAuth>>(
-    client: &GoogleAiClient,
-    store: &GoogleAiTokenStore<S>,
+    client: &AntigravityClient,
+    store: &AntigravityTokenStore<S>,
     now_ms: u64,
 ) -> StatusReport {
     let mut lines = vec![format!("Auth path: {}", store.auth_path())];
@@ -988,7 +991,7 @@ fn status_report<S: AuthStorage<StoredAuth>>(
     if stored.client_id != client.client_id {
         return StatusReport {
             lines,
-            outcome: Err(GoogleAiAuthError::ClientChanged.into()),
+            outcome: Err(AntigravityAuthError::ClientChanged.into()),
         };
     }
     // A credential from an older DPoP-bound sign-in cannot be refreshed on the
@@ -997,10 +1000,10 @@ fn status_report<S: AuthStorage<StoredAuth>>(
     if !stored.dpop_key.is_empty() {
         return StatusReport {
             lines,
-            outcome: Err(GoogleAiAuthError::SignInAgain.into()),
+            outcome: Err(AntigravityAuthError::SignInAgain.into()),
         };
     }
-    let kind = if *client == GoogleAiClient::built_in() {
+    let kind = if *client == AntigravityClient::built_in() {
         "built-in"
     } else {
         "configured"
@@ -1038,7 +1041,7 @@ mod tests {
     /// A synthetic access token, shaped like Google's so the general
     /// sanitiser would also catch it.
     const TOKEN: &str = "ya29.synthetic-access-token-a1b2c3d4e5f6";
-    const MODEL: &str = "google-ai/gemini-4-hydrogen";
+    const MODEL: &str = "antigravity/gemini-4-hydrogen";
     const USER_AGENT: &str = "synthetic-agent/1.0";
 
     /// What the fake Cloud Code PA endpoint answers.
@@ -1190,7 +1193,7 @@ mod tests {
         signed_in(TOKEN, auth::now_ms() + 3_600_000)
     }
 
-    type TestProvider = GoogleAiProvider<InMemoryAuthStore<StoredAuth>>;
+    type TestProvider = AntigravityProvider<InMemoryAuthStore<StoredAuth>>;
 
     fn provider_with(
         base_url: &str,
@@ -1198,23 +1201,23 @@ mod tests {
         token_url: &str,
         header_timeout: Duration,
     ) -> TestProvider {
-        let settings = GoogleAiSettings {
+        let settings = AntigravitySettings {
             base_url: base_url.to_string(),
             client: synthetic_client(),
             user_agent: USER_AGENT.to_string(),
         };
-        let store = GoogleAiTokenStore::new(InMemoryAuthStore::new());
+        let store = AntigravityTokenStore::new(InMemoryAuthStore::new());
         if let Some(auth) = auth {
             store.save_auth(auth).unwrap();
         }
         let manager =
-            GoogleAiAuthManager::with_token_url(store, synthetic_client(), token_url).unwrap();
+            AntigravityAuthManager::with_token_url(store, synthetic_client(), token_url).unwrap();
         let client = InteractionsClient::with_client(
             client_builder().no_proxy().build().unwrap(),
             &settings,
         )
         .with_response_header_timeout(header_timeout);
-        GoogleAiProvider::with_parts(settings, client, manager)
+        AntigravityProvider::with_parts(settings, client, manager)
     }
 
     fn provider(base_url: &str, auth: Option<StoredAuth>) -> TestProvider {
@@ -1426,7 +1429,7 @@ mod tests {
             .as_str()
             .unwrap_or_default();
         assert!(
-            signature.starts_with("ccp:google-ai:v1:gemini-4-hydrogen:"),
+            signature.starts_with("ccp:antigravity:v1:gemini-4-hydrogen:"),
             "{body}"
         );
         assert_eq!(events[6].1["delta"]["text"], "Reading it.", "{body}");
@@ -1446,14 +1449,14 @@ mod tests {
 
     #[tokio::test]
     async fn a_listed_name_with_another_upstream_id_is_echoed_as_sent() {
-        const LISTED: &str = "google-ai/gemini-pro-orchestrator-carbon";
+        const LISTED: &str = "antigravity/gemini-pro-orchestrator-carbon";
         // The server removes the `[1m]` suffix before the provider sees the
         // name, so the reply echoes the name without it.
         let tests = [
             (LISTED, true),
             (LISTED, false),
-            ("google-ai/gemini-pro-orchestrator-carbon[1m]", true),
-            ("google-ai/gemini-pro-orchestrator-carbon[1m]", false),
+            ("antigravity/gemini-pro-orchestrator-carbon[1m]", true),
+            ("antigravity/gemini-pro-orchestrator-carbon[1m]", false),
         ];
         for (requested, stream) in tests {
             let upstream = fake_upstream(Reply::sse(tool_turn())).await;
@@ -1497,7 +1500,7 @@ mod tests {
             };
             assert!(
                 signature.is_some_and(|signature| {
-                    signature.starts_with("ccp:google-ai:v1:gemini-pro-orchestrator:")
+                    signature.starts_with("ccp:antigravity:v1:gemini-pro-orchestrator:")
                 }),
                 "the envelope records the upstream ID, {requested} stream={stream}: {body}"
             );
@@ -1553,12 +1556,12 @@ mod tests {
             Some(1),
             EndpointKind::Messages,
         );
-        monitor.provider_selected("req_1", "google-ai", MODEL, None);
+        monitor.provider_selected("req_1", "antigravity", MODEL, None);
         let ctx = RequestContext {
             req_id: "req_1".to_string(),
             session_id: Some("session_1".to_string()),
             session_seq: Some(1),
-            provider: "google-ai".to_string(),
+            provider: "antigravity".to_string(),
             traffic: None,
             monitor: Some(monitor.clone()),
         };
@@ -1579,7 +1582,7 @@ mod tests {
             .expect("the request is listed");
         assert_eq!(
             recent.model.as_deref(),
-            Some("google-ai/gemini-4-hydrogen → gemini-4-hydrogen-high")
+            Some("antigravity/gemini-4-hydrogen → gemini-4-hydrogen-high")
         );
         assert_eq!(recent.input_tokens, Some(104));
         assert_eq!(recent.output_tokens, Some(70));
@@ -1740,7 +1743,7 @@ mod tests {
             (
                 "model outside the plan: final",
                 Reply::error(429, not_on_plan),
-                "google-ai/gemini-9-unreleased",
+                "antigravity/gemini-9-unreleased",
                 StatusCode::TOO_MANY_REQUESTS,
                 "rate_limit_error",
                 None,
@@ -1926,7 +1929,7 @@ mod tests {
                     req_id: "req_capture".to_string(),
                     session_id: None,
                     session_seq: None,
-                    provider: "google-ai".to_string(),
+                    provider: "antigravity".to_string(),
                     traffic: Some(Arc::new(test_capture(dir.path().join("traffic")))),
                     monitor: None,
                 };
@@ -1990,7 +1993,7 @@ mod tests {
                 assert_eq!(
                     files
                         .iter()
-                        .any(|(path, _)| path.to_string_lossy().contains("061-google-ai")),
+                        .any(|(path, _)| path.to_string_lossy().contains("061-antigravity")),
                     read_a_body,
                     "{name}/{stream}: summary: {files:?}"
                 );
@@ -2019,7 +2022,7 @@ mod tests {
             json!({"input_tokens": expected})
         );
         let mut bad = request(false);
-        bad["model"] = json!("google-ai/gemini:4");
+        bad["model"] = json!("antigravity/gemini:4");
         let (status, _, body) = post(&app, "/v1/messages/count_tokens", bad).await;
         assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
         assert!(upstream.seen().is_empty(), "nothing sent upstream");
@@ -2027,13 +2030,14 @@ mod tests {
 
     #[tokio::test]
     async fn an_invalid_setting_is_reported_by_name_in_every_request() {
-        let message = "Invalid Google AI Ultra plan setting CCP_GOOGLE_AI_BASE_URL: must use https";
-        let app = app(GoogleAiProvider::with_settings(Err(message.to_string())));
+        let message =
+            "Invalid Google AI Ultra plan setting CCP_ANTIGRAVITY_BASE_URL: must use https";
+        let app = app(AntigravityProvider::with_settings(Err(message.to_string())));
         for path in ["/v1/messages", "/v1/messages/count_tokens"] {
             for stream in [false, true] {
                 let (status, _, body) = post(&app, path, request(stream)).await;
                 assert_eq!(status, StatusCode::INTERNAL_SERVER_ERROR, "{path}: {body}");
-                assert!(body.contains("CCP_GOOGLE_AI_BASE_URL"), "{path}: {body}");
+                assert!(body.contains("CCP_ANTIGRAVITY_BASE_URL"), "{path}: {body}");
             }
         }
     }
@@ -2045,7 +2049,7 @@ mod tests {
         let mut stop = request(false);
         stop["stop_sequences"] = json!(["END"]);
         let mut bad_model = request(false);
-        bad_model["model"] = json!("google-ai/");
+        bad_model["model"] = json!("antigravity/");
         for body in [stop, bad_model] {
             let (status, _, text) = post(&app, "/v1/messages", body).await;
             assert_eq!(status, StatusCode::BAD_REQUEST, "{text}");
@@ -2056,7 +2060,7 @@ mod tests {
 
     #[test]
     fn status_reports_the_client_kind_and_the_expiry_without_secrets() {
-        let store = GoogleAiTokenStore::new(InMemoryAuthStore::new());
+        let store = AntigravityTokenStore::new(InMemoryAuthStore::new());
         let path = format!("Auth path: {}", store.auth_path());
 
         let report = status_report(&synthetic_client(), &store, 0);
@@ -2094,13 +2098,13 @@ mod tests {
         }
 
         let mut built_in = signed_in(TOKEN, 90_000);
-        built_in.client_id = GoogleAiClient::built_in().client_id;
+        built_in.client_id = AntigravityClient::built_in().client_id;
         store.save_auth(built_in).unwrap();
-        let report = status_report(&GoogleAiClient::built_in(), &store, 0);
+        let report = status_report(&AntigravityClient::built_in(), &store, 0);
         assert_eq!(report.lines[2], "OAuth client: built-in");
 
         store.save_auth(signed_in(TOKEN, 90_000)).unwrap();
-        let other = GoogleAiClient {
+        let other = AntigravityClient {
             client_id: "synthetic-other-client".to_string(),
             client_secret: "synthetic-other-secret".to_string(),
         };
@@ -2119,7 +2123,7 @@ mod tests {
 
     #[test]
     fn status_reports_a_legacy_dpop_sign_in_as_needing_a_fresh_login() {
-        let store = GoogleAiTokenStore::new(InMemoryAuthStore::new());
+        let store = AntigravityTokenStore::new(InMemoryAuthStore::new());
         let legacy = StoredAuth {
             dpop_key: DpopKey::generate().unwrap().to_stored(),
             ..signed_in(TOKEN, 90_000)

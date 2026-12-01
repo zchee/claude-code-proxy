@@ -18,7 +18,7 @@ use serde_json::{Value, json};
 
 use super::thought_signature::{SKIP_THOUGHT_SIGNATURE_VALIDATOR, signature_for_model};
 use crate::anthropic::schema::MessagesRequest;
-use crate::providers::google_ai::models::{MAX_OUTPUT_TOKENS, ResolvedModel, ThinkingLevel};
+use crate::providers::antigravity::models::{MAX_OUTPUT_TOKENS, ResolvedModel, ThinkingLevel};
 use crate::providers::translate_shared::{
     ContentBlock, flatten_system_text, normalize_content, read_effort,
 };
@@ -308,7 +308,7 @@ impl<'a> ContentsBuilder<'a> {
                     });
                 }
                 ContentBlock::Thinking { signature, .. } => {
-                    // Only this model's own `ccp:google-ai:v1:` envelopes
+                    // Only this model's own `ccp:antigravity:v1:` envelopes
                     // with a non-empty signature are kept for the next call.
                     if let Some(signature) = signature
                         .as_deref()
@@ -530,8 +530,8 @@ fn read_thinking(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::providers::google_ai::models::resolve;
-    use crate::providers::google_ai::translate::thought_signature::encode_envelope;
+    use crate::providers::antigravity::models::resolve;
+    use crate::providers::antigravity::translate::thought_signature::encode_envelope;
     use crate::providers::vertex::translate::thought_signature as vertex;
 
     const MODEL: &str = "gemini-4-hydrogen";
@@ -542,7 +542,7 @@ mod tests {
     }
 
     fn prepared_for(model: &str, value: Value) -> InteractionRequest {
-        let model = resolve(&format!("google-ai/{model}")).expect("model resolves");
+        let model = resolve(&format!("antigravity/{model}")).expect("model resolves");
         prepare_request(&request(value), &model)
             .unwrap_or_else(|error| panic!("request should translate: {error}"))
             .with_project("test-project")
@@ -557,7 +557,7 @@ mod tests {
     }
 
     fn error(value: Value) -> String {
-        let model = resolve(&format!("google-ai/{MODEL}")).expect("model resolves");
+        let model = resolve(&format!("antigravity/{MODEL}")).expect("model resolves");
         prepare_request(&request(value), &model)
             .expect_err("request should be rejected")
             .to_string()

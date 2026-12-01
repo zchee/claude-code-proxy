@@ -3,7 +3,7 @@
 //! Gemini rejects a replayed `functionCall` part that does not carry the
 //! `thoughtSignature` the model returned with it. The proxy keeps no state,
 //! so the signature travels to the client inside the `signature` of an
-//! Anthropic thinking block, as `ccp:google-ai:v1:<model>:<signature>`,
+//! Anthropic thinking block, as `ccp:antigravity:v1:<model>:<signature>`,
 //! and comes back with the history. On replay the thinking block is not sent
 //! as a thought part: its signature is set on the next `functionCall` part of
 //! the same model turn. The prefix differs from the Vertex AI one, so a
@@ -21,11 +21,11 @@ pub use crate::providers::vertex::translate::thought_signature::{
 };
 
 /// Prefix of every envelope this module produces.
-pub const ENVELOPE_PREFIX: &str = "ccp:google-ai:v1:";
+pub const ENVELOPE_PREFIX: &str = "ccp:antigravity:v1:";
 
 /// Whether `value` is an envelope produced by this module. Traffic captures
 /// redact these values whole.
-pub fn is_google_ai_thought_signature(value: &str) -> bool {
+pub fn is_antigravity_thought_signature(value: &str) -> bool {
     value.starts_with(ENVELOPE_PREFIX)
 }
 
@@ -64,9 +64,9 @@ mod tests {
             .expect("a plain model ID is encoded");
         assert_eq!(
             envelope,
-            format!("ccp:google-ai:v1:gemini-4-hydrogen:{SYNTHETIC_SIGNATURE}")
+            format!("ccp:antigravity:v1:gemini-4-hydrogen:{SYNTHETIC_SIGNATURE}")
         );
-        assert!(is_google_ai_thought_signature(&envelope));
+        assert!(is_antigravity_thought_signature(&envelope));
         assert_eq!(
             decode_envelope(&envelope),
             Some(ThoughtSignature {
@@ -88,7 +88,7 @@ mod tests {
             vertex::encode_envelope("gemini-4-neon", SYNTHETIC_SIGNATURE).expect("encoded");
         assert_eq!(signature_for_model(&from_vertex, "gemini-4-neon"), None);
         assert_eq!(decode_envelope(&from_vertex), None);
-        assert!(!is_google_ai_thought_signature(&from_vertex));
+        assert!(!is_antigravity_thought_signature(&from_vertex));
         assert_eq!(vertex::signature_for_model(&plan, "gemini-4-neon"), None);
         assert_eq!(vertex::decode_envelope(&plan), None);
         assert!(!vertex::is_vertex_thought_signature(&plan));
@@ -101,10 +101,10 @@ mod tests {
             "ccp:muse:v1:cnNfMQ:gAAAAABopaque",
             "ErUBCkYIBRgCIkA8YWZbVvLuJ5TkyQ6tOl0p3RVb6m0QZ1qA",
             "",
-            "ccp:google-ai:v1:",
-            "ccp:google-ai:v1:no-separator",
-            "ccp:google-ai:v1::signature-without-model",
-            "ccp:google-ai:v2:gemini-4-neon:sig",
+            "ccp:antigravity:v1:",
+            "ccp:antigravity:v1:no-separator",
+            "ccp:antigravity:v1::signature-without-model",
+            "ccp:antigravity:v2:gemini-4-neon:sig",
         ];
         for value in foreign {
             assert_eq!(decode_envelope(value), None, "{value:?}");
@@ -119,7 +119,7 @@ mod tests {
     #[test]
     fn empty_and_oversized_signatures() {
         let empty = encode_envelope("gemini-4-neon", "").expect("empty is allowed");
-        assert_eq!(empty, "ccp:google-ai:v1:gemini-4-neon:");
+        assert_eq!(empty, "ccp:antigravity:v1:gemini-4-neon:");
         assert_eq!(signature_for_model(&empty, "gemini-4-neon"), None);
         let over = "A".repeat(MAX_SIGNATURE_BYTES + 1);
         assert_eq!(encode_envelope("gemini-4-neon", &over), None);

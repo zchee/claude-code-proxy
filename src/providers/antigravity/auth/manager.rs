@@ -7,10 +7,10 @@ use std::time::Duration;
 use sha2::{Digest, Sha256};
 use tokio::sync::Mutex;
 
-use super::token_store::{GoogleAiTokenStore, StoredAuth};
+use super::token_store::{AntigravityTokenStore, StoredAuth};
 use super::{LOGIN_COMMAND, TOKEN_URL, TokenReply, access_expiry_ms, now_ms, token_form};
 use crate::auth::AuthStorage;
-use crate::config::GoogleAiClient;
+use crate::config::AntigravityClient;
 use crate::providers::vertex::sanitize::redact_secrets;
 
 /// Refresh this long before the access token expires, as Google's docs ask.
@@ -63,7 +63,7 @@ fn credential_key(client_id: &str, refresh: &str) -> String {
 
 /// Why no access token could be handed out.
 #[derive(Debug, thiserror::Error)]
-pub enum GoogleAiAuthError {
+pub enum AntigravityAuthError {
     /// No sign-in is stored.
     #[error("Not signed in to the Google AI Ultra plan. Run `{LOGIN_COMMAND}` to sign in.")]
     NotSignedIn,
@@ -112,10 +112,10 @@ fn describe_refresh_failure(status: u16, error: Option<&str>, description: Optio
 
 /// Hands out the stored access token and refreshes it when it is about to
 /// expire.
-pub struct GoogleAiAuthManager<S: AuthStorage<StoredAuth>> {
+pub struct AntigravityAuthManager<S: AuthStorage<StoredAuth>> {
     /// Shared with the blocking pool, where every storage call runs.
-    store: Arc<GoogleAiTokenStore<S>>,
-    client: GoogleAiClient,
+    store: Arc<AntigravityTokenStore<S>>,
+    client: AntigravityClient,
     token_url: String,
     http: reqwest::Client,
     /// Serializes the refresh and the project-id write of every caller of
@@ -124,33 +124,33 @@ pub struct GoogleAiAuthManager<S: AuthStorage<StoredAuth>> {
     refresh_lock: Arc<Mutex<()>>,
 }
 
-impl<S: AuthStorage<StoredAuth> + 'static> GoogleAiAuthManager<S> {
+impl<S: AuthStorage<StoredAuth> + 'static> AntigravityAuthManager<S> {
     /// A manager that refreshes at Google's token endpoint with `client`,
     /// the OAuth client in use.
     pub fn new(
-        store: GoogleAiTokenStore<S>,
-        client: GoogleAiClient,
-    ) -> Result<Self, GoogleAiAuthError> {
+        store: AntigravityTokenStore<S>,
+        client: AntigravityClient,
+    ) -> Result<Self, AntigravityAuthError> {
         Self::with_token_url(store, client, TOKEN_URL)
     }
 
     /// A manager that refreshes at `token_url`.
     pub fn with_token_url(
-        store: GoogleAiTokenStore<S>,
-        client: GoogleAiClient,
+        store: AntigravityTokenStore<S>,
+        client: AntigravityClient,
         token_url: impl Into<String>,
-    ) -> Result<Self, GoogleAiAuthError> {
+    ) -> Result<Self, AntigravityAuthError> {
         Ok(Self {
             store: Arc::new(store),
             client,
             token_url: token_url.into(),
-            http: super::token_http_client().map_err(GoogleAiAuthError::Transport)?,
+            http: super::token_http_client().map_err(AntigravityAuthError::Transport)?,
             refresh_lock: Arc::new(Mutex::new(())),
         })
     }
 
     /// The credential store.
-    pub fn store(&self) -> &GoogleAiTokenStore<S> {
+    pub fn store(&self) -> &AntigravityTokenStore<S> {
         &self.store
     }
 
@@ -176,7 +176,7 @@ impl<S: AuthStorage<StoredAuth> + 'static> GoogleAiAuthManager<S> {
     /// through the same manager; for writers through another manager, in
     /// this process or another, the check and the write are not atomic, so a
     /// sign-in or logout completed in that window can still be overwritten
-    /// (see [`GoogleAiTokenStore::update_auth`]).
+    /// (see [`AntigravityTokenStore::update_auth`]).
     pub async fn set_project_id(&self, expected_key: &str, project_id: String) {
         if project_id.is_empty() {
             return;
@@ -197,14 +197,14 @@ impl<S: AuthStorage<StoredAuth> + 'static> GoogleAiAuthManager<S> {
             })
             .await;
         if let Err(error) = result {
-            tracing::warn!("google-ai: could not persist the project id: {error:#}");
+            tracing::warn!("antigravity: could not persist the project id: {error:#}");
         }
     }
 
     /// The access token for a model call: the stored one while it is more
     /// than five minutes from expiry, otherwise a refreshed one. Concurrent
     /// callers share one refresh.
-    pub async fn get_access_token(&self) -> Result<String, GoogleAiAuthError> {
+    pub async fn get_access_token(&self) -> Result<String, AntigravityAuthError> {
         Ok(self.fresh_auth().await?.access)
     }
 
@@ -212,7 +212,7 @@ impl<S: AuthStorage<StoredAuth> + 'static> GoogleAiAuthManager<S> {
     /// the exact credential it read, in one consistent read. The refresh lock
     /// is released before this returns, so a later [`Self::set_project_id`]
     /// can take it without deadlocking.
-    pub async fn get_auth_snapshot(&self) -> Result<AuthSnapshot, GoogleAiAuthError> {
+    pub async fn get_auth_snapshot(&self) -> Result<AuthSnapshot, AntigravityAuthError> {
         let auth = self.fresh_auth().await?;
         Ok(AuthSnapshot {
             credential_key: credential_key(&auth.client_id, &auth.refresh),
@@ -235,8 +235,8 @@ impl<S: AuthStorage<StoredAuth> + 'static> GoogleAiAuthManager<S> {
     /// last one left is not fresh either, the request fails with a store error
     /// and can be retried. Between managers
     /// the comparison and the write are not atomic (see
-    /// [`GoogleAiTokenStore::update_auth`]).
-    async fn fresh_auth(&self) -> Result<StoredAuth, GoogleAiAuthError> {
+    /// [`AntigravityTokenStore::update_auth`]).
+    async fn fresh_auth(&self) -> Result<StoredAuth, AntigravityAuthError> {
         let auth = self.usable_auth().await?;
         if is_fresh(&auth) {
             return Ok(auth);
@@ -265,7 +265,7 @@ impl<S: AuthStorage<StoredAuth> + 'static> GoogleAiAuthManager<S> {
         if is_fresh(&auth) {
             return Ok(auth);
         }
-        Err(GoogleAiAuthError::Store(anyhow::anyhow!(
+        Err(AntigravityAuthError::Store(anyhow::anyhow!(
             "the stored sign-in was replaced during each of {MAX_REFRESH_ROUNDS} token refreshes; \
              try the request again"
         )))
@@ -274,20 +274,20 @@ impl<S: AuthStorage<StoredAuth> + 'static> GoogleAiAuthManager<S> {
     /// The stored sign-in, checked against the client in use. The client is
     /// checked even while the token is fresh, so a configuration change shows
     /// at once rather than at the next refresh.
-    async fn usable_auth(&self) -> Result<StoredAuth, GoogleAiAuthError> {
+    async fn usable_auth(&self) -> Result<StoredAuth, AntigravityAuthError> {
         let auth = self
             .with_store((), |store| store.load_auth())
             .await?
-            .ok_or(GoogleAiAuthError::NotSignedIn)?;
+            .ok_or(AntigravityAuthError::NotSignedIn)?;
         if auth.client_id != self.client.client_id {
-            return Err(GoogleAiAuthError::ClientChanged);
+            return Err(AntigravityAuthError::ClientChanged);
         }
         // A credential from an older DPoP-bound sign-in cannot be refreshed on
         // this DPoP-less path; ask the user to sign in again rather than let
         // every refresh fail. Cloud Code PA and native `agy` tokens have an
         // empty `dpop_key`, so their behavior is unchanged.
         if !auth.dpop_key.is_empty() {
-            return Err(GoogleAiAuthError::SignInAgain);
+            return Err(AntigravityAuthError::SignInAgain);
         }
         Ok(auth)
     }
@@ -300,8 +300,8 @@ impl<S: AuthStorage<StoredAuth> + 'static> GoogleAiAuthManager<S> {
     async fn with_store<T, G>(
         &self,
         held: G,
-        call: impl FnOnce(&GoogleAiTokenStore<S>) -> anyhow::Result<T> + Send + 'static,
-    ) -> Result<T, GoogleAiAuthError>
+        call: impl FnOnce(&AntigravityTokenStore<S>) -> anyhow::Result<T> + Send + 'static,
+    ) -> Result<T, AntigravityAuthError>
     where
         T: Send + 'static,
         G: Send + 'static,
@@ -314,9 +314,11 @@ impl<S: AuthStorage<StoredAuth> + 'static> GoogleAiAuthManager<S> {
         })
         .await
         .map_err(|error| {
-            GoogleAiAuthError::Store(anyhow::anyhow!("the credential store call failed: {error}"))
+            AntigravityAuthError::Store(anyhow::anyhow!(
+                "the credential store call failed: {error}"
+            ))
         })?
-        .map_err(GoogleAiAuthError::Store)
+        .map_err(AntigravityAuthError::Store)
     }
 }
 
@@ -334,9 +336,9 @@ fn is_fresh(auth: &StoredAuth) -> bool {
 async fn refresh(
     http: &reqwest::Client,
     token_url: &str,
-    client: &GoogleAiClient,
+    client: &AntigravityClient,
     auth: &StoredAuth,
-) -> Result<StoredAuth, GoogleAiAuthError> {
+) -> Result<StoredAuth, AntigravityAuthError> {
     let reply = post_refresh(http, token_url, client, &auth.refresh).await?;
     let Some(access) = reply
         .body
@@ -350,13 +352,13 @@ async fn refresh(
             reply.body.error.as_deref(),
             Some("invalid_grant" | "unauthorized_client")
         ) {
-            return Err(GoogleAiAuthError::SignInAgain);
+            return Err(AntigravityAuthError::SignInAgain);
         }
         // Google's text may quote what was sent; the refresh token and the
         // client secret must not reach the error, the log or the client.
         let secrets = [auth.refresh.as_str(), client.client_secret.as_str()];
         let clean = |text: Option<String>| text.map(|text| redact_secrets(&text, &secrets));
-        return Err(GoogleAiAuthError::RefreshFailed {
+        return Err(AntigravityAuthError::RefreshFailed {
             status: reply.status,
             error: clean(reply.body.error),
             description: clean(reply.body.error_description),
@@ -384,9 +386,9 @@ async fn refresh(
 async fn post_refresh(
     http: &reqwest::Client,
     token_url: &str,
-    client: &GoogleAiClient,
+    client: &AntigravityClient,
     refresh_token: &str,
-) -> Result<TokenReply, GoogleAiAuthError> {
+) -> Result<TokenReply, AntigravityAuthError> {
     let form = token_form(
         client,
         &[
@@ -400,12 +402,12 @@ async fn post_refresh(
         .form(&form)
         .send()
         .await
-        .map_err(GoogleAiAuthError::Transport)?;
+        .map_err(AntigravityAuthError::Transport)?;
     let status = response.status().as_u16();
     let text = response
         .text()
         .await
-        .map_err(GoogleAiAuthError::Transport)?;
+        .map_err(AntigravityAuthError::Transport)?;
     // An error body may quote the request, and part of it can reach the
     // error text, cut to a length; the secrets are removed before that cut.
     // A success body is left whole: it carries the tokens to store.
@@ -442,21 +444,21 @@ mod tests {
 
     fn manager(
         auth: Option<StoredAuth>,
-        client: GoogleAiClient,
+        client: AntigravityClient,
         token_url: &str,
-    ) -> GoogleAiAuthManager<InMemoryAuthStore<StoredAuth>> {
-        let store = GoogleAiTokenStore::new(InMemoryAuthStore::new());
+    ) -> AntigravityAuthManager<InMemoryAuthStore<StoredAuth>> {
+        let store = AntigravityTokenStore::new(InMemoryAuthStore::new());
         if let Some(auth) = auth {
             store.save_auth(auth).unwrap();
         }
-        GoogleAiAuthManager::with_token_url(store, client, token_url).unwrap()
+        AntigravityAuthManager::with_token_url(store, client, token_url).unwrap()
     }
 
     async fn refresh_with(
         auth: StoredAuth,
         replies: Vec<FakeReply>,
     ) -> (
-        Result<StoredAuth, GoogleAiAuthError>,
+        Result<StoredAuth, AntigravityAuthError>,
         Vec<super::super::test_support::SeenTokenRequest>,
     ) {
         let endpoint = fake_token_endpoint(replies);
@@ -502,13 +504,13 @@ mod tests {
             let error_value = result.unwrap_err();
             println!("{error}: {error_value}");
             assert!(
-                matches!(error_value, GoogleAiAuthError::SignInAgain),
+                matches!(error_value, AntigravityAuthError::SignInAgain),
                 "{error}: {error_value:?}"
             );
             assert!(
                 error_value
                     .to_string()
-                    .contains("Run `claude-code-proxy google-ai auth login` to sign in again."),
+                    .contains("Run `claude-code-proxy antigravity auth login` to sign in again."),
                 "{error}: {error_value}"
             );
             assert_eq!(seen.len(), 1, "{error}");
@@ -609,7 +611,7 @@ mod tests {
         let manager = manager(Some(legacy), synthetic_client(), &endpoint.url);
         assert!(matches!(
             manager.get_access_token().await,
-            Err(GoogleAiAuthError::SignInAgain)
+            Err(AntigravityAuthError::SignInAgain)
         ));
         assert!(
             endpoint.seen().is_empty(),
@@ -725,7 +727,7 @@ mod tests {
     #[tokio::test]
     async fn manager_errors_distinguish_the_missing_pieces() {
         let endpoint = fake_token_endpoint(vec![FakeReply::ok(tokens())]);
-        let other_client = GoogleAiClient {
+        let other_client = AntigravityClient {
             client_id: "other-client".to_string(),
             client_secret: "other-secret".to_string(),
         };
@@ -733,7 +735,7 @@ mod tests {
             expires_at_ms: now_ms() + 60 * 60 * 1000,
             ..expired_auth()
         };
-        let cases: [(&str, Option<StoredAuth>, GoogleAiClient, &str); 3] = [
+        let cases: [(&str, Option<StoredAuth>, AntigravityClient, &str); 3] = [
             ("not signed in", None, synthetic_client(), "Not signed in"),
             (
                 "issued to another configured client",
@@ -744,7 +746,7 @@ mod tests {
             (
                 "issued to a configured client, the built-in one now in use",
                 Some(fresh),
-                GoogleAiClient::built_in(),
+                AntigravityClient::built_in(),
                 "different OAuth client",
             ),
         ];
@@ -799,7 +801,7 @@ mod tests {
             let manager = manager(Some(expired_auth()), synthetic_client(), &endpoint.url);
             let error = manager.get_access_token().await.unwrap_err();
             assert!(
-                matches!(error, GoogleAiAuthError::RefreshFailed { .. }),
+                matches!(error, AntigravityAuthError::RefreshFailed { .. }),
                 "{name}: {error:?}"
             );
             let printed = format!("{error} / {error:?}");
@@ -897,7 +899,7 @@ mod tests {
     impl Profile {
         fn new(native: Option<StoredAuth>) -> Self {
             let dir = tempfile::TempDir::new().unwrap();
-            let provider_dir = dir.path().join("google-ai");
+            let provider_dir = dir.path().join("antigravity");
             Self {
                 path: provider_dir
                     .join("auth.json")
@@ -909,8 +911,8 @@ mod tests {
             }
         }
 
-        fn store(&self) -> GoogleAiTokenStore<FileAuthStore<StoredAuth>> {
-            GoogleAiTokenStore::with_native_override(
+        fn store(&self) -> AntigravityTokenStore<FileAuthStore<StoredAuth>> {
+            AntigravityTokenStore::with_native_override(
                 FileAuthStore::new(self.path.clone(), self.path.clone()),
                 self.native.clone(),
             )
@@ -923,9 +925,12 @@ mod tests {
                 .unwrap()
         }
 
-        fn manager(&self, token_url: &str) -> Arc<GoogleAiAuthManager<FileAuthStore<StoredAuth>>> {
+        fn manager(
+            &self,
+            token_url: &str,
+        ) -> Arc<AntigravityAuthManager<FileAuthStore<StoredAuth>>> {
             Arc::new(
-                GoogleAiAuthManager::with_token_url(self.store(), synthetic_client(), token_url)
+                AntigravityAuthManager::with_token_url(self.store(), synthetic_client(), token_url)
                     .unwrap(),
             )
         }
@@ -963,7 +968,7 @@ mod tests {
             "a later load returns no sign-in although a native one is available"
         );
         assert!(
-            matches!(result, Err(GoogleAiAuthError::NotSignedIn)),
+            matches!(result, Err(AntigravityAuthError::NotSignedIn)),
             "the in-flight request sees the logout: {result:?}"
         );
     }
@@ -1136,7 +1141,7 @@ mod tests {
             } else {
                 let error = result.unwrap_err();
                 assert!(
-                    matches!(error, GoogleAiAuthError::Store(_)),
+                    matches!(error, AntigravityAuthError::Store(_)),
                     "{name}: the request fails with the store error the server answers with a \
                      500: {error:?}"
                 );
@@ -1166,7 +1171,7 @@ mod tests {
         };
         // (name, what another process does while discovery runs, the
         // sign-in a later load returns, whether the marker exists)
-        type Interleave = fn(&GoogleAiTokenStore<FileAuthStore<StoredAuth>>);
+        type Interleave = fn(&AntigravityTokenStore<FileAuthStore<StoredAuth>>);
         let tests: [(&str, Interleave, Option<StoredAuth>, bool); 2] = [
             ("logout", |store| store.clear_auth().unwrap(), None, true),
             (
@@ -1254,12 +1259,13 @@ mod tests {
         let inner = InMemoryAuthStore::new();
         inner.save(expired_auth()).unwrap();
         let threads = Arc::default();
-        let store = GoogleAiTokenStore::new(ThreadRecordingStore {
+        let store = AntigravityTokenStore::new(ThreadRecordingStore {
             inner,
             threads: Arc::clone(&threads),
         });
         let manager =
-            GoogleAiAuthManager::with_token_url(store, synthetic_client(), &endpoint.url).unwrap();
+            AntigravityAuthManager::with_token_url(store, synthetic_client(), &endpoint.url)
+                .unwrap();
 
         let snapshot = manager.get_auth_snapshot().await.unwrap();
         manager
@@ -1322,7 +1328,7 @@ mod tests {
         auth: StoredAuth,
         token_url: &str,
     ) -> (
-        Arc<GoogleAiAuthManager<GatedStore>>,
+        Arc<AntigravityAuthManager<GatedStore>>,
         tokio::sync::oneshot::Receiver<()>,
         std::sync::mpsc::Sender<()>,
     ) {
@@ -1330,7 +1336,7 @@ mod tests {
         inner.save(auth).unwrap();
         let (arrived_tx, arrived_rx) = tokio::sync::oneshot::channel();
         let (release_tx, release_rx) = std::sync::mpsc::channel();
-        let store = GoogleAiTokenStore::new(GatedStore {
+        let store = AntigravityTokenStore::new(GatedStore {
             inner,
             gate: std::sync::Mutex::new(Some(SaveGate {
                 arrived: arrived_tx,
@@ -1338,7 +1344,7 @@ mod tests {
             })),
         });
         let manager = Arc::new(
-            GoogleAiAuthManager::with_token_url(store, synthetic_client(), token_url).unwrap(),
+            AntigravityAuthManager::with_token_url(store, synthetic_client(), token_url).unwrap(),
         );
         (manager, arrived_rx, release_tx)
     }
