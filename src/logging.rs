@@ -11,7 +11,7 @@ pub const MAX_LOG_BYTES: u64 = 20 * 1024 * 1024;
 
 static STDERR_SUPPRESSION_DEPTH: AtomicUsize = AtomicUsize::new(0);
 
-pub const REDACT_KEYS: [&str; 15] = [
+pub const REDACT_KEYS: [&str; 16] = [
     "authorization",
     "proxy-authorization",
     "access",
@@ -25,6 +25,7 @@ pub const REDACT_KEYS: [&str; 15] = [
     "cookie",
     "set-cookie",
     "x-api-key",
+    "x-goog-api-key",
     "apikey",
     "api_key",
 ];
@@ -259,6 +260,24 @@ mod tests {
 
         drop(outer);
         assert!(should_mirror_to_stderr("warn"));
+    }
+
+    #[test]
+    fn redacts_gemini_api_key_header_without_redacting_similar_names() {
+        let key = "synthetic-gemini-api-key";
+        let redacted = redact_value(serde_json::json!({
+            "X-Goog-Api-Key": key,
+            "X-Goog-Api-Key-Status": "configured",
+        }));
+
+        assert_eq!(
+            redacted["X-Goog-Api-Key"],
+            format!("[redacted len={}]", key.len())
+        );
+        assert_eq!(redacted["X-Goog-Api-Key-Status"], "configured");
+        let serialized = redacted.to_string();
+        assert!(!serialized.contains(key));
+        assert!(!serialized.contains(&key[..12]));
     }
 
     #[test]
