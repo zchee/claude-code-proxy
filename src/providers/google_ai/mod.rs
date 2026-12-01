@@ -2,6 +2,7 @@
 
 pub mod config;
 pub mod models;
+pub mod translate;
 
 use async_trait::async_trait;
 use axum::{

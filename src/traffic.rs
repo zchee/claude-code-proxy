@@ -25,15 +25,11 @@ pub const MAX_STREAM_CAPTURE_EVENT_BYTES: usize = 8 * 1024 * 1024;
 pub const MAX_STREAM_CAPTURE_EVENTS: usize = 1_024;
 pub const MAX_STREAM_CAPTURE_FRAME_BYTES: usize = 64 * 1024;
 
-/// Prefixes of the thought-signature envelopes that earlier builds of the
-/// Google AI Ultra plan provider issued under its two earlier names, before
-/// it took the `antigravity` name. Those envelopes remain in Claude Code
-/// session histories and come back on later requests, so captures keep
-/// redacting them, whatever their version. Each prefix ends with its colon,
-/// so a foreign value such as `ccp:google-aiish:` is not matched. Replay does
-/// not read them: the provider decodes only its own `ccp:antigravity:v1:`
-/// envelopes.
-const LEGACY_ANTIGRAVITY_SIGNATURE_PREFIXES: [&str; 2] = ["ccp:google-ai:", "ccp:google-ai-plan:"];
+/// The Gemini API provider uses `ccp:google-ai:` today, and earlier builds of
+/// Antigravity also used it. `ccp:google-ai-plan:` is historical only.
+/// Captures redact even malformed signatures because client histories can retain
+/// them. The final colon excludes lookalikes such as `ccp:google-aiish:`.
+const GOOGLE_AI_CAPTURE_SIGNATURE_PREFIXES: [&str; 2] = ["ccp:google-ai:", "ccp:google-ai-plan:"];
 
 #[derive(Debug)]
 pub struct TrafficCaptureOptions {
@@ -404,23 +400,18 @@ fn redact_traffic_with_depth(value: &Value, depth: u16) -> Value {
                             || is_muse_reasoning_signature(signature)
                             || is_vertex_thought_signature(signature)
                             || is_antigravity_thought_signature(signature)
-                            || LEGACY_ANTIGRAVITY_SIGNATURE_PREFIXES
+                            || GOOGLE_AI_CAPTURE_SIGNATURE_PREFIXES
                                 .iter()
                                 .any(|prefix| signature.starts_with(prefix))
                     })
                 {
-                    // The Codex and Muse translators replay reasoning as an
-                    // Anthropic thinking signature of the form
-                    // `ccp:<provider>:v1:<encoded-id>:<encrypted_content>`,
-                    // which carries the same opaque conversation handle as the
-                    // `encrypted_content` key; the Vertex translator carries a
-                    // Gemini thought signature as `ccp:vertex:v1:<model>:<sig>`,
-                    // and the Google AI Ultra plan translator as
-                    // `ccp:antigravity:v1:<model>:<sig>` (earlier builds used
-                    // `ccp:google-ai:` and `ccp:google-ai-plan:`; see
-                    // `LEGACY_ANTIGRAVITY_SIGNATURE_PREFIXES`).
-                    // Only proxy-owned signatures are touched; foreign ones
-                    // (for example, real Anthropic signatures) are preserved.
+                    // Codex and Muse carry opaque conversation handles in
+                    // Anthropic thinking signatures. Vertex and Antigravity
+                    // carry Gemini signatures, and the Gemini API provider
+                    // carries whole thought steps. Redact Google AI thought
+                    // envelopes from both current and historical builds without
+                    // attempting to decode them. Foreign signatures (such as
+                    // real Anthropic signatures) are preserved.
                     out.insert(key.clone(), redact_traffic_value(value));
                 } else if normalized == "signature" && looks_like_interactions_thought(map) {
                     // Interactions `thought` steps and `thought_signature`
@@ -1285,11 +1276,12 @@ mod tests {
 
     #[test]
     fn redact_traffic_strips_envelopes_issued_under_the_earlier_provider_names() {
-        let future_version = "ccp:google-ai:v2:gemini-4-neon:b3BhcXVlLXN0YXRl";
+        // The exact current prefix is enough even when the v2 body is malformed.
+        let malformed_v2 = "ccp:google-ai:v2:gemini-4-neon:b3BhcXVlLXN0YXRl";
         let value = serde_json::json!({
             "messages": [{"role": "assistant", "content": [
                 {"type": "thinking", "thinking": "kept", "signature": LEGACY_PLAN_ENVELOPE},
-                {"type": "thinking", "thinking": "kept", "signature": future_version},
+                {"type": "thinking", "thinking": "kept", "signature": malformed_v2},
                 {"type": "thinking", "thinking": "kept", "signature": PLAN_ENVELOPE},
                 {"type": "thinking", "thinking": "kept", "signature": "ccp:google-aiish:v1:not-ours"},
                 {"type": "thinking", "thinking": "kept", "signature": LEGACY_PLAN_NAME_ENVELOPE},
@@ -1304,7 +1296,7 @@ mod tests {
         );
         assert_eq!(
             content[1]["signature"],
-            format!("[redacted len={}]", future_version.len())
+            format!("[redacted len={}]", malformed_v2.len())
         );
         assert_eq!(
             content[2]["signature"],
@@ -1351,6 +1343,51 @@ mod tests {
         assert!(!captured.contains("ccp:google-ai-plan:"), "{captured}");
         assert!(!captured.contains(PLAN_SIGNATURE), "{captured}");
         assert!(captured.contains("signature_delta"), "{captured}");
+    }
+
+    fn google_ai_capture_request() -> (Value, Value) {
+        use crate::providers::google_ai::translate::envelope::encode_envelope;
+
+        let step = serde_json::json!({"type": "thought", "signature": "synthetic-thought"});
+        let signature = encode_envelope("gemini-test", &step, 1024).unwrap();
+        let malformed = "ccp:google-ai:v2:malformed";
+        let request = serde_json::json!({"messages": [{"role": "assistant", "content": [
+            {"type": "thinking", "thinking": "kept", "signature": signature},
+            {"type": "thinking", "thinking": "kept", "signature": malformed},
+            {"type": "thinking", "thinking": "kept", "signature": LEGACY_PLAN_ENVELOPE},
+            {"type": "thinking", "thinking": "kept", "signature": "ccp:google-aiish:v1:not-ours"}
+        ]}]});
+        let mut expected = request.clone();
+        for (index, original) in [signature.as_str(), malformed, LEGACY_PLAN_ENVELOPE]
+            .into_iter()
+            .enumerate()
+        {
+            expected["messages"][0]["content"][index]["signature"] =
+                Value::String(format!("[redacted len={}]", original.len()));
+        }
+        (request, expected)
+    }
+
+    #[test]
+    fn redact_traffic_hides_google_ai_envelopes_but_keeps_lookalikes() {
+        let (request, expected) = google_ai_capture_request();
+
+        let actual = redact_traffic(&request);
+
+        assert_eq!(actual, expected);
+    }
+
+    #[test]
+    fn written_capture_hides_google_ai_envelopes_but_keeps_lookalikes() {
+        let (request, expected) = google_ai_capture_request();
+        let temp = tempfile::TempDir::new().unwrap();
+        let capture = test_capture(temp.path().join("traffic"));
+
+        capture.write_json("anthropic-request", &request);
+        let bytes = std::fs::read(capture.root().join("001-anthropic-request.json")).unwrap();
+        let actual: Value = serde_json::from_slice(&bytes).unwrap();
+
+        assert_eq!(actual, expected);
     }
 
     #[test]
