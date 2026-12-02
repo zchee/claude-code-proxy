@@ -144,7 +144,11 @@ pub fn image_block_to_url(block: &Value) -> String {
     }
 }
 
-fn parse_content_block(value: &Value, missing_tool_input: Value) -> Option<ContentBlock> {
+/// Normalizes one block for providers that also handle their own block types.
+pub(crate) fn parse_content_block(
+    value: &Value,
+    missing_tool_input: Value,
+) -> Option<ContentBlock> {
     let kind = value.get("type").and_then(|v| v.as_str())?;
     match kind {
         "text" => {
