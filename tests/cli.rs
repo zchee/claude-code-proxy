@@ -2286,7 +2286,7 @@ fn models_lists_gemini_api_immediately_between_vertex_and_antigravity()
             && group[2].starts_with("antigravity:")),
         "{stdout}"
     );
-    assert!(lines.contains(&"google-ai: google-ai/gemini-4-argon, google-ai/gemini-4-carbon, google-ai/gemini-4-hydrogen, google-ai/gemini-4-neon"), "{stdout}");
+    assert!(lines.contains(&"google-ai: google-ai/gemini-4-carbon, google-ai/gemini-4-hydrogen, google-ai/gemini-4-neon"), "{stdout}");
     Ok(())
 }
 

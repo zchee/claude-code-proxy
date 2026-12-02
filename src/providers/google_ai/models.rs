@@ -5,7 +5,7 @@ use crate::providers::vertex::translate::request::MAX_OUTPUT_TOKENS;
 /// Routes Gemini Developer API models without changing bare Gemini IDs.
 pub const MODEL_PREFIX: &str = "google-ai/";
 
-// All four models support low, medium and high. The table records the upper bound.
+// Every model in this table supports low, medium and high. The table records the upper bound.
 const MODEL_LIMITS: [(&str, ThinkingLevel, u32); 4] = [
     ("gemini-4-argon", ThinkingLevel::High, 32_768),
     ("gemini-4-carbon", ThinkingLevel::High, 32_768),
@@ -38,7 +38,7 @@ impl ThinkingLevel {
     }
 }
 
-/// Clamps thinking to the known model's maximum; leaves unlisted models alone.
+/// Clamps thinking to the model's recorded maximum; leaves models without a limits entry alone.
 pub(super) fn clamp_thinking(model: &str, level: ThinkingLevel) -> ThinkingLevel {
     MODEL_LIMITS
         .iter()
@@ -57,11 +57,15 @@ pub(super) fn max_output_tokens(model: &str, streamed: bool) -> u32 {
         .map_or(MAX_OUTPUT_TOKENS, |(_, _, buffered_limit)| *buffered_limit)
 }
 
+// Google deprecated Argon and routes its API requests to Carbon from 2026-12-15.
+// It is no longer listed, but its limits remain to clamp explicit requests.
+const ADVERTISED_MODELS: [&str; 3] = ["gemini-4-carbon", "gemini-4-hydrogen", "gemini-4-neon"];
+
 /// Returns the statically advertised Gemini Developer API model names.
 pub fn advertised_models() -> Vec<String> {
-    MODEL_LIMITS
+    ADVERTISED_MODELS
         .iter()
-        .map(|(id, _, _)| format!("{MODEL_PREFIX}{id}"))
+        .map(|id| format!("{MODEL_PREFIX}{id}"))
         .collect()
 }
 
