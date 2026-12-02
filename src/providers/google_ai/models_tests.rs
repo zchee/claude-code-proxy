@@ -1,4 +1,26 @@
-use super::{MAX_MODEL_ID_BYTES, advertised_models, model_id};
+use super::{MAX_MODEL_ID_BYTES, ThinkingLevel, advertised_models, clamp_thinking, model_id};
+
+#[test]
+fn known_model_thinking_limits_preserve_all_levels_up_to_the_ceiling() {
+    use ThinkingLevel::{High, Low, Medium, Xhigh};
+
+    for (model, highest) in [
+        ("gemini-4-argon", High),
+        ("gemini-4-carbon", High),
+        ("gemini-4-hydrogen", Xhigh),
+        ("gemini-4-neon", Xhigh),
+        ("synthetic_unlisted", Xhigh),
+    ] {
+        for (requested, expected) in [(Low, Low), (Medium, Medium), (High, High), (Xhigh, highest)]
+        {
+            assert_eq!(
+                clamp_thinking(model, requested),
+                expected,
+                "{model}: {requested:?}"
+            );
+        }
+    }
+}
 
 #[test]
 fn validates_model_id_syntax_but_not_membership_in_the_catalog() {
