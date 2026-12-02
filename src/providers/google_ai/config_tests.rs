@@ -49,6 +49,23 @@ fn resolves_key_in_proxy_env_gemini_env_then_file_order() {
 }
 
 #[test]
+fn key_accessors_return_the_resolved_key_with_a_sensitive_header_and_safe_debug() {
+    let synthetic_key = "Synthetic+Gemini-Key-0123456789";
+    let file = json!({"apiKey": format!("  {synthetic_key}  ")});
+    let config = resolve_google_ai_config(&HashMap::new(), Some(&file)).unwrap();
+    let key = config.api_key.as_ref().unwrap();
+    let header = key.header_value();
+
+    assert_eq!(key.secret(), synthetic_key);
+    assert_eq!(header.as_bytes(), synthetic_key.as_bytes());
+    assert!(header.is_sensitive());
+    assert_eq!(format!("{key:?}"), "<redacted>");
+    let config_debug = format!("{config:?}");
+    assert!(!config_debug.contains(synthetic_key));
+    assert!(!config_debug.contains(&synthetic_key[..12]));
+}
+
+#[test]
 fn rejects_header_incompatible_api_keys_by_source_without_echoing_values() {
     for (source, key) in [
         ("CCP_GOOGLE_AI_API_KEY", "synthetic-newline\n"),
