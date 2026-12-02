@@ -71,6 +71,7 @@ claude-code-proxy <provider> auth <action>
 | `grok` | Browser PKCE | Device code | Expiry and storage | Delete proxy credential |
 | `muse` | Device code | Device code | User, subscription, tier, usage windows, login age | Delete proxy credential only |
 | `vertex` | Prints the gcloud command | Prints the gcloud command | Credential source and type, project, location, endpoint, location overrides, quota project, whether a token was obtained | Prints the gcloud command; deletes nothing |
+| `google-ai` | Prints API key setup; exits 2 | Same instructions; exits 2 | If settings resolve: key configured and source (if set), base URL, API version. Invalid settings print only the validation message. Exits 2 if no key or invalid settings. | Prints API key setup; deletes nothing; exits 1 |
 | `antigravity` | Browser sign-in with a loopback redirect, or a pasted final URL | Same browser sign-in | Storage, OAuth client (built-in or configured), access-token expiry | Delete proxy credential |
 | `cursor` | Browser polling flow | Unsupported | Source, claims, expiry | Delete proxy credential |
 
@@ -83,11 +84,11 @@ claude-code-proxy kimi auth status
 claude-code-proxy cursor auth logout
 ```
 
-A missing credential makes `auth status` exit with status 1. For Muse, a stored login that Meta no longer accepts also exits with status 1 and prints the `claude-code-proxy muse auth login` hint. For the Google AI Ultra plan, a sign-in issued to another OAuth client than the one in use, or an invalid `antigravity` setting, exits with status 2. For Vertex AI, a missing or invalid project, location, base URL, or location override setting exits with status 2, even when credentials are also missing. Other provider command failures exit with status 2. Successful commands exit with status 0.
+A missing credential normally makes `auth status` exit with status 1; Gemini API exits with status 2. For Muse, a stored login that Meta no longer accepts also exits with status 1 and prints the `claude-code-proxy muse auth login` hint. For the Google AI Ultra plan, a sign-in issued to another OAuth client than the one in use, or an invalid `antigravity` setting, exits with status 2. For Vertex AI, a missing or invalid project, location, base URL, or location override setting exits with status 2, even when credentials are also missing. Other `auth status` failures and failed `auth login` or `auth device` commands exit with status 2. Successful commands exit with status 0.
 
-Logout removes the local proxy-owned credential. It does not call the provider to revoke a refresh token. `muse auth logout` also leaves the Muse CLI's login and the API key it shares with the proxy untouched. `muse auth status` contacts Meta's key service to report the current subscription and usage.
+For providers that store a local credential, logout removes the proxy's copy. It does not call the provider to revoke a refresh token. `muse auth logout` also leaves the Muse CLI's login and the API key it shares with the proxy untouched. `muse auth status` contacts Meta's key service to report the current subscription and usage.
 
-The proxy stores no Google credentials. `vertex auth login` and `vertex auth device` print `gcloud auth application-default login` and exit with status 2; `vertex auth logout` points at `gcloud auth application-default revoke` and exits with status 1. `vertex auth status` requests one access token through Application Default Credentials and never prints it. See [Vertex AI](/providers/vertex/#vertex-auth-status).
+The proxy stores no Vertex AI credentials. `vertex auth login` and `vertex auth device` print `gcloud auth application-default login` and exit with status 2; `vertex auth logout` points at `gcloud auth application-default revoke` and exits with status 1. `vertex auth status` requests one access token through Application Default Credentials and never prints it. See [Vertex AI](/providers/vertex/#vertex-auth-status).
 
 ## Development commands
 
