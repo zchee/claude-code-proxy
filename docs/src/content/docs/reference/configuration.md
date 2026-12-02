@@ -59,6 +59,10 @@ These settings configure the proxy process. Claude Code client settings such as 
       "mistralai": "us-central1"
     }
   },
+  "googleAi": {
+    "apiKey": "YOUR_GEMINI_API_KEY",
+    "apiVersion": "v1"
+  },
   "antigravity": {
     "baseUrl": "https://daily-cloudcode-pa.googleapis.com",
     "userAgent": "claude-code-proxy/0.1.48"
@@ -212,6 +216,21 @@ A `vertex.endpoints` entry needs `endpoint` (the endpoint ID), `location` (its r
 The server reads these settings on the first Vertex AI request and keeps them until it exits, so restart the proxy after changing them. When they are invalid, for example because no project is set, nothing is kept, and the next request reads `config.json` again. A request that fails only because no access token could be obtained keeps the settings and leaves the credentials to be looked up again; see [Vertex AI](/providers/vertex/#project-and-location).
 
 Credentials are not configured here. The Google library reads `GOOGLE_APPLICATION_CREDENTIALS` and `GOOGLE_CLOUD_QUOTA_PROJECT` itself; see [Vertex AI](/providers/vertex/#credentials).
+
+## Gemini API
+
+| Variable | Config key | Default | Notes |
+| --- | --- | --- | --- |
+| `CCP_GOOGLE_AI_API_KEY`, `GEMINI_API_KEY` | `googleAi.apiKey` | unset | First non-blank source in that order, then the config key. `GOOGLE_API_KEY` is not read. |
+| `CCP_GOOGLE_AI_BASE_URL` | `googleAi.baseUrl` | `https://generativelanguage.googleapis.com` | The configured host receives the API key. See [Endpoint](/providers/google-ai/#endpoint) for URL validation. |
+| `CCP_GOOGLE_AI_API_VERSION` | `googleAi.apiVersion` | `v1` | `v1` or `v1beta`. |
+| `CCP_GOOGLE_AI_START_TIMEOUT_SECS` | `googleAi.startTimeoutSecs` | `300` | Integer, 30–900 seconds. Includes retries. |
+| `CCP_GOOGLE_AI_DROP_SCHEMA_KEYWORDS` | `googleAi.dropSchemaKeywords` | empty | Comma-separated non-empty strings in the variable; an array of non-empty strings in the file. An empty or whitespace-only variable clears the list. |
+| `CCP_GOOGLE_AI_UPSTREAM_STREAMING` | `googleAi.upstreamStreaming` | `true` | Boolean in the file; `true`, `false`, `1` or `0` in the variable. |
+| `CCP_GOOGLE_AI_MAX_THOUGHT_BYTES` | `googleAi.maxThoughtBytes` | `1048576` (1 MiB) | Integer, 1–8,388,608 bytes. |
+| `CCP_GOOGLE_AI_UNKNOWN_POLICY` | `googleAi.unknownPolicy` | `fail` | `fail` or `skip`. |
+
+Environment settings override file settings individually. Except for the key and the schema keyword list behavior above, an empty override is invalid. The server reads settings at startup, and `google-ai auth status` reads them again when invoked. See [Gemini API](/providers/google-ai/) for migration and recovery details.
 
 ## Google AI Ultra plan
 

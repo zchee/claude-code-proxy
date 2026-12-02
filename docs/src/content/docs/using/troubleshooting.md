@@ -23,10 +23,11 @@ claude-code-proxy kimi auth status
 claude-code-proxy grok auth status
 claude-code-proxy muse auth status
 claude-code-proxy vertex auth status
+claude-code-proxy google-ai auth status
 claude-code-proxy cursor auth status
 ```
 
-Use that provider's login command when credentials are missing or expired. Codex requires ChatGPT subscription auth, not an OpenAI API key. Each provider uses proxy-owned credentials, except Vertex AI, which uses Google Application Default Credentials.
+Use that provider's login command when credentials are missing or expired. For Gemini API, configure an [API key](/providers/google-ai/#set-up-the-api-key) rather than running a login command. Codex requires ChatGPT subscription auth, not an OpenAI API key. Vertex AI uses Google Application Default Credentials.
 Muse logins do not refresh. When requests fail with `Muse login is no longer valid` or
 `Muse rejected the API key`, run `claude-code-proxy muse auth login` again; a
 running proxy picks up the new login without a restart. `muse auth status`
