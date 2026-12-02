@@ -228,7 +228,8 @@ pub fn decode_envelope(
 
 /// Parses one JSON value without interpreting any object key as a Serde marker.
 ///
-/// Uses `serde_json`'s number parsing and nesting limit. Keys must be unique
+/// Uses `serde_json`'s number parsing and nesting limit, but does not limit
+/// input size. The caller must supply a byte-bounded slice. Keys must be unique
 /// within each object, including nested ones.
 ///
 /// # Errors

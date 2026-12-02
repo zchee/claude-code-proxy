@@ -61,6 +61,43 @@ fn round_trip_keeps_the_reserved_raw_value_key_literal() {
 }
 
 #[test]
+fn literal_json_keeps_the_reserved_key_after_another_key() {
+    let input = br#"{"!first":null,"$serde_json::private::RawValue":"{}"}"#;
+    let expected = json!({"!first":null,"$serde_json::private::RawValue":"{}"});
+
+    assert_eq!(parse_literal_json(input).unwrap(), expected);
+}
+
+#[test]
+fn literal_json_rejects_duplicate_keys_with_different_escaping() {
+    let input = br#"{"a":1,"\u0061":2}"#;
+
+    assert_eq!(parse_literal_json(input), Err(EnvelopeError::DuplicateKey));
+}
+
+#[test]
+fn literal_json_matches_stock_values_for_scalars_and_empty_containers() {
+    for input in [
+        "null",
+        "true",
+        "false",
+        "-42",
+        "18446744073709551615",
+        "-1.25e-3",
+        r#""plain""#,
+        r#""escaped \u263a""#,
+        "{}",
+        "[]",
+    ] {
+        assert_eq!(
+            parse_literal_json(input.as_bytes()).unwrap(),
+            serde_json::from_str::<Value>(input).unwrap(),
+            "{input}"
+        );
+    }
+}
+
+#[test]
 fn encoder_rejects_steps_deeper_than_the_envelope_decoder_can_read() {
     // The parser accepts 127 nested containers; the wrapper and step take two.
     let nested = (0..125).fold(json!(MARKER), |value, _| Value::Array(vec![value]));
