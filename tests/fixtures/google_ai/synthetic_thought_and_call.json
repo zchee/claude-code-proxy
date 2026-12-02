@@ -1,0 +1,7 @@
+{
+  "status": "completed",
+  "steps": [
+    {"type":"thought","signature":"synthetic-thought-signature","summary":[{"type":"text","text":"Synthetic summary"}]},
+    {"type":"function_call","id":"synthetic-call","name":"lookup","arguments":{"id":3}}
+  ]
+}
