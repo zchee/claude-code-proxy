@@ -807,6 +807,101 @@ fn schema_recovery_moves_nested_constraints_but_not_property_names_or_literal_va
     }
 }
 
+fn schema_note_tool(schema: Value) -> Value {
+    let req = request(
+        json!({"tools":[{"name":"synthetic_tool", "description":"synthetic description", "input_schema":schema}]}),
+    );
+    let config = ResolvedGoogleAiConfig {
+        drop_schema_keywords: vec!["pattern".to_owned()],
+        ..settings()
+    };
+    prepare_request(&req, &config, MODEL)
+        .expect("valid request")
+        .body["tools"][0]
+        .clone()
+}
+
+#[test]
+fn short_schema_note_is_unchanged_and_keyword_is_removed() {
+    let tool = schema_note_tool(json!({"type":"string", "pattern":"abc"}));
+    assert_eq!(tool["parameters"], json!({"type":"string"}));
+    assert_eq!(
+        tool["description"],
+        "synthetic description\n\nJSON Schema constraints removed for compatibility:\n/pattern: \"abc\""
+    );
+}
+
+#[test]
+fn long_schema_value_is_cut_at_character_boundary_and_reports_full_bytes() {
+    let value = "日".repeat(1000);
+    let tool = schema_note_tool(json!({"type":"string", "pattern":value}));
+    assert_eq!(tool["parameters"], json!({"type":"string"}));
+    let description = tool["description"].as_str().expect("description");
+    let line = description.lines().last().expect("constraint");
+    let full = format!("/pattern: {}", json!(value));
+    let suffix = format!(" ... ({} bytes)", full.len());
+    let prefix = line.strip_suffix(&suffix).expect("full byte count");
+    assert!(full.starts_with(prefix));
+    assert!(line.len() <= 256);
+    assert!(line.len() > 252);
+}
+
+#[test]
+fn schema_note_cap_counts_omitted_constraints_and_removes_every_keyword() {
+    let properties: Map<String, Value> = (0..100)
+        .map(|index| {
+            (
+                format!("item{index:03}"),
+                json!({"type":"string", "pattern":"x"}),
+            )
+        })
+        .collect();
+    let tool = schema_note_tool(json!({"type":"object", "properties":properties}));
+    let result = tool["parameters"]["properties"]
+        .as_object()
+        .expect("properties");
+    assert_eq!(result.len(), 100);
+    assert!(
+        result
+            .values()
+            .all(|property| property.get("pattern").is_none())
+    );
+    let description = tool["description"].as_str().expect("description");
+    let note = description
+        .split_once("JSON Schema constraints removed for compatibility:")
+        .expect("heading")
+        .1;
+    assert!(note.len() <= 2048);
+    let lines: Vec<_> = note.lines().filter(|line| !line.is_empty()).collect();
+    let omitted = lines
+        .last()
+        .expect("summary")
+        .strip_suffix(" constraints omitted")
+        .expect("summary suffix")
+        .parse::<usize>()
+        .expect("count");
+    assert_eq!(omitted + lines.len() - 1, 100);
+    assert!(omitted > 0);
+}
+
+#[test]
+fn long_schema_pointer_is_cut_and_keyword_is_removed() {
+    let name = "日".repeat(120);
+    let tool = schema_note_tool(json!({"properties":{name.clone():{"pattern":"short"}}}));
+    assert_eq!(tool["parameters"]["properties"][&name], json!({}));
+    let line = tool["description"]
+        .as_str()
+        .expect("description")
+        .lines()
+        .last()
+        .expect("constraint");
+    let full = format!("/properties/{name}/pattern: \"short\"");
+    let suffix = format!(" ... ({} bytes)", full.len());
+    let prefix = line.strip_suffix(&suffix).expect("full byte count");
+    assert!(full.starts_with(prefix));
+    assert!(line.len() <= 256);
+}
+
 #[test]
 fn bounded_identifier_handles_empty_controls_unicode_and_truncation() {
     assert_eq!(bounded_identifier(""), r#""""#);
