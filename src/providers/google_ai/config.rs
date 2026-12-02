@@ -37,6 +37,27 @@ pub(super) const KEY_SETUP: &str = "Set CCP_GOOGLE_AI_API_KEY, GEMINI_API_KEY, o
 #[derive(Clone)]
 pub struct GeminiApiKey(String);
 
+impl GeminiApiKey {
+    /// The `x-goog-api-key` value, marked sensitive.
+    pub(super) fn header_value(&self) -> HeaderValue {
+        let mut header =
+            HeaderValue::from_str(&self.0).expect("API key was validated at resolution");
+        header.set_sensitive(true);
+        header
+    }
+
+    /// The raw API key, only for constructing the provider redactor.
+    pub(super) fn secret(&self) -> &str {
+        &self.0
+    }
+}
+
+/// The first twelve bytes of a validated ASCII key, or the whole key if shorter.
+pub(super) fn api_key_prefix(key: &str) -> &str {
+    // The resolver accepts only printable ASCII.
+    key.get(..12).unwrap_or(key)
+}
+
 impl fmt::Debug for GeminiApiKey {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str("<redacted>")
@@ -127,7 +148,7 @@ impl ResolvedGoogleAiConfig {
         let Some(key) = &self.api_key else {
             return url.to_owned();
         };
-        let prefix = key.0.get(..12).unwrap_or(&key.0);
+        let prefix = api_key_prefix(&key.0);
         redact_secrets(url, &[&key.0, prefix])
     }
 }
@@ -135,7 +156,7 @@ impl ResolvedGoogleAiConfig {
 impl fmt::Debug for ResolvedGoogleAiConfig {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let keywords = self.api_key.as_ref().map(|key| {
-            let prefix = key.0.get(..12).unwrap_or(&key.0);
+            let prefix = api_key_prefix(&key.0);
             self.drop_schema_keywords
                 .iter()
                 .map(|keyword| redact_secrets(keyword, &[&key.0, prefix]))
