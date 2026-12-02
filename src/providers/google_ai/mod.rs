@@ -1,44 +1,75 @@
 //! Gemini Developer API provider and API key configuration commands.
 
+pub mod client;
 pub mod config;
+mod errors;
 pub mod models;
+mod redact;
 pub mod translate;
+
+use std::{collections::HashMap, sync::OnceLock};
 
 use async_trait::async_trait;
 use axum::{
     Json,
-    http::StatusCode,
+    http::{StatusCode, header},
     response::{IntoResponse, Response},
 };
+use serde_json::Value;
 
 use crate::anthropic::{
     json_error,
     schema::{CountTokensResponse, MessagesRequest},
 };
 use crate::provider::{
-    CliHandlers, Generation, Provider, ProviderError, ProviderErrorKind, RequestContext,
+    CliHandlers, Generation, GenerationBody, Provider, ProviderError, ProviderErrorKind,
+    RequestContext,
 };
-use crate::providers::kimi::count_tokens;
+use crate::providers::{
+    codex::native::NativeResponseOutcome, kimi::count_tokens, vertex::client::client_builder,
+};
 use crate::registry::normalize_incoming_model;
 
 use self::config::{
     ConfigError, KEY_SETUP, ResolvedGoogleAiConfig, resolve_google_ai_config, settings_env,
 };
+use self::{
+    client::{Reply, RequestLog, RunRequest, Timings},
+    redact::Redactor,
+    translate::request::{RequestError, prepare_request},
+};
 
 const DISPLAY_NAME: &str = "Gemini API";
-const MODEL_REQUESTS_UNAVAILABLE: &str =
-    "This build does not serve google-ai provider model requests yet.";
 
 /// The Gemini Developer API provider. Invalid settings are kept for request-time reporting.
 pub struct GoogleAiProvider {
     settings: Result<ResolvedGoogleAiConfig, ConfigError>,
+    client: OnceLock<Result<reqwest::Client, ProviderError>>,
+    timings: Timings,
 }
 
 impl GoogleAiProvider {
     /// Loads settings without initiating authentication or network access.
     pub fn new() -> Self {
+        Self::with_settings(load_settings())
+    }
+
+    /// Resolves settings from an explicit environment copy and `googleAi` object without reading either source.
+    pub fn from_settings(env: &HashMap<String, String>, file: Option<&Value>) -> Self {
+        Self::with_settings(resolve_google_ai_config(env, file))
+    }
+
+    /// Sets custom deadlines and retry timing for subsequent requests.
+    pub fn with_timings(mut self, timings: Timings) -> Self {
+        self.timings = timings;
+        self
+    }
+
+    fn with_settings(settings: Result<ResolvedGoogleAiConfig, ConfigError>) -> Self {
         Self {
-            settings: load_settings(),
+            settings,
+            client: OnceLock::new(),
+            timings: Timings::default(),
         }
     }
 
@@ -48,24 +79,77 @@ impl GoogleAiProvider {
             .map_err(|error| invalid_request(error.to_string()))
     }
 
-    fn model_request_error(&self, body: &MessagesRequest) -> ProviderError {
-        let model = normalize_incoming_model(body.model.as_deref().unwrap_or_default());
-        if let Err(reason) = models::model_id(&model) {
-            return invalid_request(reason);
+    async fn send(
+        &self,
+        body: MessagesRequest,
+        ctx: RequestContext,
+        outcome: Option<NativeResponseOutcome>,
+    ) -> Result<(String, Reply), ProviderError> {
+        let redactor = self
+            .settings
+            .as_ref()
+            .ok()
+            .and_then(|settings| settings.api_key.as_ref())
+            .map(Redactor::new);
+        let mut log = RequestLog::new(&ctx.req_id, redactor.as_ref());
+        let requested = body.model.as_deref().unwrap_or_default();
+        let normalized = normalize_incoming_model(requested);
+        let model = log.local(models::model_id(&normalized).map_err(invalid_request))?;
+        let settings = log.local(self.settings())?;
+        let (key, redactor) =
+            log.local(settings.api_key.as_ref().zip(redactor).ok_or_else(|| {
+                ProviderError::new(
+                    StatusCode::UNAUTHORIZED,
+                    ProviderErrorKind::Authentication,
+                    missing_key_message(),
+                )
+            }))?;
+        log.model_resolved(model, &redactor);
+        let prepared = log.local(prepare_request(&body, settings, model).map_err(|error| {
+            if let RequestError::EnvelopeRejected(reason) = &error {
+                log.envelope_rejected(reason.reason());
+            }
+            let mut mapped = errors::request_error(&error);
+            mapped.message = redactor.plain(&mapped.message);
+            mapped
+        }))?;
+        log.request(&prepared.diagnostics);
+        if let Some(monitor) = &ctx.monitor {
+            monitor.model_resolved(&ctx.req_id, redactor.plain(model));
         }
-        match self.settings() {
-            Err(error) => error,
-            Ok(settings) if settings.api_key.is_none() => ProviderError::new(
-                StatusCode::UNAUTHORIZED,
-                ProviderErrorKind::Authentication,
-                missing_key_message(),
-            ),
-            Ok(_) => ProviderError::new(
-                StatusCode::NOT_IMPLEMENTED,
-                ProviderErrorKind::Api,
-                MODEL_REQUESTS_UNAVAILABLE,
-            ),
-        }
+        let client = log.local(
+            self.client
+                .get_or_init(|| {
+                    client_builder()
+                        .redirect(reqwest::redirect::Policy::none())
+                        .retry(reqwest::retry::never())
+                        .build()
+                        .map_err(|_| errors::transport_failure().error)
+                })
+                .as_ref()
+                .map_err(Clone::clone),
+        )?;
+        let resolved_model = prepared.upstream_model.clone();
+        let streamed = body.stream;
+        let requested_model = requested.to_owned();
+        drop(body);
+        let reply = client::run(
+            client,
+            settings,
+            RunRequest {
+                key,
+                timings: self.timings.clone(),
+                prepared,
+                requested_model,
+                streamed,
+                outcome,
+                redactor,
+                log,
+            },
+            ctx,
+        )
+        .await?;
+        Ok((resolved_model, reply))
     }
 }
 
@@ -89,9 +173,35 @@ impl Provider for GoogleAiProvider {
         &GoogleAiCli
     }
 
-    async fn handle_messages(&self, body: MessagesRequest, _ctx: RequestContext) -> Response {
-        let error = self.model_request_error(&body);
-        json_error(error.status, error.error_type(), error.message)
+    async fn handle_messages(&self, body: MessagesRequest, ctx: RequestContext) -> Response {
+        let outcome = body.stream.then(NativeResponseOutcome::default);
+        match self.send(body, ctx, outcome.clone()).await {
+            Ok((_, Reply::Buffered(message))) => Json(message).into_response(),
+            Ok((_, Reply::Stream(body))) => {
+                let mut response = (
+                    [
+                        (header::CONTENT_TYPE, "text/event-stream"),
+                        (header::CACHE_CONTROL, "no-cache"),
+                        (header::CONNECTION, "keep-alive"),
+                    ],
+                    body,
+                )
+                    .into_response();
+                if let Some(outcome) = outcome {
+                    response.extensions_mut().insert(outcome);
+                }
+                response
+            }
+            Err(error) => {
+                let response = json_error(error.status, error.error_type(), error.message);
+                match error.retry_after {
+                    Some(retry_after) => {
+                        ([(header::RETRY_AFTER, retry_after)], response).into_response()
+                    }
+                    None => response,
+                }
+            }
+        }
     }
 
     async fn handle_count_tokens(&self, body: MessagesRequest, ctx: RequestContext) -> Response {
@@ -118,10 +228,18 @@ impl Provider for GoogleAiProvider {
 
     async fn generate_anthropic_stream(
         &self,
-        body: MessagesRequest,
-        _ctx: RequestContext,
+        mut body: MessagesRequest,
+        ctx: RequestContext,
     ) -> Result<Generation, ProviderError> {
-        Err(self.model_request_error(&body))
+        body.stream = true;
+        let (resolved_model, reply) = self.send(body, ctx, None).await?;
+        match reply {
+            Reply::Stream(body) => Ok(Generation {
+                body: GenerationBody::LiveSse(body),
+                resolved_model,
+            }),
+            Reply::Buffered(_) => Err(errors::malformed_stream()),
+        }
     }
 }
 
