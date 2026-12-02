@@ -364,8 +364,9 @@ fn function(tool: FunctionDeclaration, keywords: &HashSet<&str>) -> Value {
     let mut description = tool.description;
     if let Some(mut schema) = tool.parameters_json_schema {
         if !keywords.is_empty() {
-            let mut notes = String::new();
+            let mut notes = SchemaNotes::default();
             drop_schema_keywords(&mut schema, keywords, "", &mut notes);
+            let notes = notes.finish();
             if !notes.is_empty() {
                 let description = description.get_or_insert_with(String::new);
                 if !description.is_empty() {
@@ -383,17 +384,99 @@ fn function(tool: FunctionDeclaration, keywords: &HashSet<&str>) -> Value {
     function
 }
 
+const SCHEMA_NOTE_LINE_LIMIT: usize = 256;
+const SCHEMA_NOTE_LIMIT: usize = 2048;
+
+#[derive(Default)]
+struct SchemaNotes {
+    lines: Vec<String>,
+    bytes: usize,
+    omitted: usize,
+}
+
+impl SchemaNotes {
+    fn push(&mut self, path: &str, value: &Value) {
+        if self.omitted > 0 {
+            self.omitted += 1;
+            return;
+        }
+        let mut line = BoundedSchemaLine::default();
+        let _ = write!(line, "{path}: {value}");
+        if line.len > SCHEMA_NOTE_LINE_LIMIT {
+            let suffix = format!(" ... ({} bytes)", line.len);
+            let mut end = SCHEMA_NOTE_LINE_LIMIT - suffix.len();
+            while !line.prefix.is_char_boundary(end) {
+                end -= 1;
+            }
+            line.prefix.truncate(end);
+            line.prefix.push_str(&suffix);
+        }
+        if self.bytes + 1 + line.prefix.len() > SCHEMA_NOTE_LIMIT {
+            self.omitted += 1;
+        } else {
+            self.bytes += 1 + line.prefix.len();
+            self.lines.push(line.prefix);
+        }
+    }
+
+    fn finish(mut self) -> String {
+        if self.omitted > 0 {
+            loop {
+                let summary = format!("{} constraints omitted", self.omitted);
+                if self.bytes + 1 + summary.len() <= SCHEMA_NOTE_LIMIT {
+                    self.lines.push(summary);
+                    break;
+                }
+                if let Some(line) = self.lines.pop() {
+                    self.bytes -= 1 + line.len();
+                    self.omitted += 1;
+                }
+            }
+        }
+        let mut notes = String::new();
+        for line in self.lines {
+            notes.push('\n');
+            notes.push_str(&line);
+        }
+        notes
+    }
+}
+
+#[derive(Default)]
+struct BoundedSchemaLine {
+    prefix: String,
+    len: usize,
+    full: bool,
+}
+
+impl std::fmt::Write for BoundedSchemaLine {
+    fn write_str(&mut self, text: &str) -> std::fmt::Result {
+        self.len += text.len();
+        if self.full {
+            return Ok(());
+        }
+        let remaining = SCHEMA_NOTE_LINE_LIMIT - self.prefix.len();
+        let mut end = remaining.min(text.len());
+        while !text.is_char_boundary(end) {
+            end -= 1;
+        }
+        self.prefix.push_str(&text[..end]);
+        self.full = end < text.len();
+        Ok(())
+    }
+}
+
 fn drop_schema_keywords(
     schema: &mut Value,
     keywords: &HashSet<&str>,
     path: &str,
-    notes: &mut String,
+    notes: &mut SchemaNotes,
 ) {
     match schema {
         Value::Object(fields) => fields.retain(|key, value| {
             let child = pointer_child(path, key);
             if keywords.contains(key.as_str()) {
-                let _ = write!(notes, "\n{child}: {value}");
+                notes.push(&child, value);
                 return false;
             }
             match key.as_str() {
