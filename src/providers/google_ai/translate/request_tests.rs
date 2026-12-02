@@ -1116,12 +1116,24 @@ fn unsupported_anthropic_fields_are_dropped_but_stop_sequences_are_sent() {
 
 #[test]
 fn bare_upstream_model_after_prefix_and_context_suffix_resolution() {
-    for name in ["google-ai/gemini-4-neon", "google-ai/gemini-4-neon[1m]"] {
+    let registry = crate::registry::Registry::new(crate::config::AliasProvider::Codex);
+    for (name, expected) in [
+        ("google-ai/gemini-4-neon", MODEL),
+        ("google-ai/gemini-4-neon[1m]", MODEL),
+        ("google-ai/gemini-4-argon", "gemini-4-argon"),
+    ] {
+        assert_eq!(
+            registry
+                .provider_for_model(name, None)
+                .expect("provider")
+                .name(),
+            "google-ai"
+        );
         let req = request(json!({"model":name}));
         let normalized = normalize_incoming_model(req.model.as_deref().expect("requested model"));
         let resolved = model_id(&normalized).expect("valid Google AI model route");
         let prepared = prepare_request(&req, &settings(), resolved).expect("valid request");
-        assert_eq!(prepared.body["model"], MODEL);
-        assert_eq!(prepared.upstream_model, MODEL);
+        assert_eq!(prepared.body["model"], expected);
+        assert_eq!(prepared.upstream_model, expected);
     }
 }

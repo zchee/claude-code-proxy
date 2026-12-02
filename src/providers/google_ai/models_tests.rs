@@ -1,4 +1,7 @@
-use super::{MAX_MODEL_ID_BYTES, ThinkingLevel, advertised_models, clamp_thinking, model_id};
+use super::{
+    MAX_MODEL_ID_BYTES, MODEL_LIMITS, ThinkingLevel, advertised_models, clamp_thinking,
+    max_output_tokens, model_id,
+};
 
 #[test]
 fn known_model_thinking_limits_preserve_all_levels_up_to_the_ceiling() {
@@ -42,14 +45,38 @@ fn validates_model_id_syntax_but_not_membership_in_the_catalog() {
 }
 
 #[test]
-fn advertises_only_the_four_prefixed_gemini_models() {
+fn advertises_only_the_three_prefixed_gemini_models() {
     assert_eq!(
         advertised_models(),
         [
-            "google-ai/gemini-4-argon",
             "google-ai/gemini-4-carbon",
             "google-ai/gemini-4-hydrogen",
             "google-ai/gemini-4-neon",
         ],
     );
+}
+
+#[test]
+fn unadvertised_argon_retains_its_limits() {
+    assert!(
+        !advertised_models()
+            .iter()
+            .any(|id| id == "google-ai/gemini-4-argon")
+    );
+    assert_eq!(
+        clamp_thinking("gemini-4-argon", ThinkingLevel::Xhigh),
+        ThinkingLevel::High
+    );
+    assert_eq!(max_output_tokens("gemini-4-argon", false), 32_768);
+}
+
+#[test]
+fn advertised_models_have_limits() {
+    for name in advertised_models() {
+        let id = model_id(&name).expect("advertised model has valid prefix");
+        assert!(
+            MODEL_LIMITS.iter().any(|(known, _, _)| *known == id),
+            "{name}"
+        );
+    }
 }
