@@ -745,7 +745,8 @@ fn is_advisor_tool_type(kind: &str) -> bool {
         .is_some_and(|version| !version.is_empty() && version.bytes().all(|b| b.is_ascii_digit()))
 }
 
-fn is_valid_function_name(name: &str) -> bool {
+/// Checks the Gemini function-name grammar and length limit.
+pub(crate) fn is_valid_function_name(name: &str) -> bool {
     let mut bytes = name.bytes();
     let Some(first) = bytes.next() else {
         return false;
@@ -791,7 +792,8 @@ pub fn read_tool_choice(req: &MessagesRequest) -> anyhow::Result<Option<Function
     }))
 }
 
-fn read_stop_sequences(req: &MessagesRequest) -> anyhow::Result<Option<Vec<String>>> {
+/// Reads stop sequences, omitting an absent or empty list.
+pub(crate) fn read_stop_sequences(req: &MessagesRequest) -> anyhow::Result<Option<Vec<String>>> {
     let values = match req.extra.get("stop_sequences") {
         None | Some(Value::Null) => return Ok(None),
         Some(Value::Array(values)) => values,
