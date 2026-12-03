@@ -61,9 +61,45 @@ fn outbound_key_header_is_sensitive_and_not_in_the_url() {
     let key = &request.headers()[KEY_HEADER];
     assert_eq!(key, KEY);
     assert!(key.is_sensitive());
-    assert_eq!(request.url().path(), "/synthetic-prefix/v1/interactions");
+    assert_eq!(
+        request.url().path(),
+        "/synthetic-prefix/v1beta/interactions"
+    );
     assert!(request.url().query().is_none());
     assert!(!format!("{request:?}").contains(KEY));
+}
+
+#[test]
+fn version_settings_select_the_request_endpoint() {
+    let body: MessagesRequest = serde_json::from_value(json!({
+        "model": "google-ai/gemini-4-neon", "messages": [{"role":"user", "content":"synthetic"}],
+        "max_tokens": 64,
+    }))
+    .unwrap();
+    for (overrides, version, expected) in [
+        (None, None, "/synthetic-prefix/v1beta/interactions"),
+        (Some("v1"), None, "/synthetic-prefix/v1/interactions"),
+        (None, Some("v1"), "/synthetic-prefix/v1/interactions"),
+    ] {
+        let env = overrides
+            .map(|value| [("CCP_GOOGLE_AI_API_VERSION".to_owned(), value.to_owned())].into())
+            .unwrap_or_default();
+        let mut file =
+            json!({"apiKey":"synthetic-key", "baseUrl":"http://127.0.0.1:8080/synthetic-prefix"});
+        if let Some(version) = version {
+            file["apiVersion"] = json!(version);
+        }
+        let settings = resolve_google_ai_config(&env, Some(&file)).unwrap();
+        let prepared = prepare_request(&body, &settings, "gemini-4-neon").unwrap();
+        let request = outbound_request(
+            &Client::new(),
+            &settings,
+            settings.api_key.as_ref().unwrap(),
+            &prepared,
+        )
+        .unwrap();
+        assert_eq!(request.url().path(), expected);
+    }
 }
 
 fn synthetic_redactor(key: &str) -> Redactor {

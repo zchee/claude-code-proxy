@@ -86,7 +86,7 @@ impl Upstream {
             Some(&json!({
                 "apiKey": SYNTHETIC_KEY,
                 "baseUrl": format!("{}/synthetic-prefix/", self.url),
-                "apiVersion": "v1beta",
+                "apiVersion": "v1",
                 "upstreamStreaming": upstream_streaming,
             })),
         )
@@ -133,7 +133,7 @@ async fn loopback_requests_return_buffered_messages_and_live_sse_with_the_origin
     for upstream_streaming in [true, false] {
         let upstream = Upstream::spawn(move |_, request| async move {
             assert_eq!(request.method(), "POST");
-            assert_eq!(request.uri(), "/synthetic-prefix/v1beta/interactions");
+            assert_eq!(request.uri(), "/synthetic-prefix/v1/interactions");
             assert_eq!(request.headers()["x-goog-api-key"], SYNTHETIC_KEY);
             assert!(
                 request

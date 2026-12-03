@@ -92,9 +92,9 @@ impl ApiKeySource {
 #[non_exhaustive]
 pub enum ApiVersion {
     /// The stable API.
-    #[default]
     V1,
-    /// The beta API.
+    /// The default beta API, used by Google's Interactions examples.
+    #[default]
     V1Beta,
 }
 

@@ -79,7 +79,7 @@ fn key_env() -> HashMap<String, String> {
 }
 
 fn settings(upstream: &Upstream) -> Value {
-    json!({"baseUrl":upstream.url(),"apiVersion":"v1beta"})
+    json!({"baseUrl":upstream.url(),"apiVersion":"v1"})
 }
 
 fn timings() -> Timings {
@@ -233,7 +233,7 @@ async fn key_is_sent_only_in_the_header_and_requested_model_names_are_preserved(
     assert_eq!(arrivals.len(), 3);
     for arrival in arrivals {
         assert_eq!(arrival.method, Method::POST);
-        assert_eq!(arrival.uri.path(), "/synthetic-prefix/v1beta/interactions");
+        assert_eq!(arrival.uri.path(), "/synthetic-prefix/v1/interactions");
         assert_eq!(arrival.uri.query(), None);
         assert!(!arrival.uri.to_string().contains(&KEY[..12]));
         let key_headers: Vec<_> = arrival.headers.get_all("x-goog-api-key").iter().collect();
