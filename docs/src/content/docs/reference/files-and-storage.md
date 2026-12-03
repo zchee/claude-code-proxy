@@ -41,7 +41,7 @@ OpenCode Go reads its API key from
 `CCP_OPENCODE_API_KEY`, `OPENCODE_API_KEY`, or `opencode.apiKey` in
 `config.json` and does not create a provider auth store.
 
-Gemini API creates no credential store: it reads `CCP_GOOGLE_AI_API_KEY`, `GEMINI_API_KEY`, or `googleAi.apiKey` in `config.json`, and never reads or writes `<configuration-root>/google-ai/`, the old Google AI Ultra plan sign-in directory.
+Gemini API creates no credential store: it reads `CCP_GEMINI_API_KEY`, `GEMINI_API_KEY`, or `gemini.apiKey` in `config.json`, and never reads or writes `<configuration-root>/google-ai/`, the old Google AI Ultra plan sign-in directory.
 
 Vertex AI does not store credentials either. The Google library reads Application
 Default Credentials from `GOOGLE_APPLICATION_CREDENTIALS`, from

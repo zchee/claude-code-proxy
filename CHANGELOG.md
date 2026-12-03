@@ -6,11 +6,11 @@ description: Release notes for claude-code-proxy.
 ## Unreleased
 
 - Use a Gemini API key to run Claude Code through Google's Interactions API.
-  The proxy lists `google-ai/gemini-4-carbon`, `google-ai/gemini-4-hydrogen`,
-  and `google-ai/gemini-4-neon`. `google-ai/gemini-4-argon` is not listed but
+  The proxy lists `gemini/gemini-4-carbon`, `gemini/gemini-4-hydrogen`,
+  and `gemini/gemini-4-neon`. `gemini/gemini-4-argon` is not listed but
   can still be sent explicitly; Google has deprecated Argon and says requests
   for its API ID will route to Carbon at Carbon rates starting December 15,
-  2026. See [Gemini API](https://claude-code-proxy.raine.dev/providers/google-ai/).
+  2026. See [Gemini API](https://claude-code-proxy.raine.dev/providers/gemini/).
 
 - Google AI Ultra subscribers can use Gemini on their plan's quota as
   `antigravity/gemini-4-hydrogen`, `antigravity/gemini-4-neon`,

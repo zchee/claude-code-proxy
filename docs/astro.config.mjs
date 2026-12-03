@@ -50,7 +50,7 @@ export default defineConfig({
             { label: 'Muse', slug: 'providers/muse' },
             { label: 'OpenCode Go', slug: 'providers/opencode-go' },
             { label: 'Vertex AI', slug: 'providers/vertex' },
-            { label: 'Gemini API', slug: 'providers/google-ai' },
+            { label: 'Gemini API', slug: 'providers/gemini' },
             { label: 'Google AI Ultra plan', slug: 'providers/antigravity' },
             { label: 'Cursor Agent', slug: 'providers/cursor-agent' },
             { label: 'LM Studio', slug: 'providers/lmstudio' },
