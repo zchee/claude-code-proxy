@@ -1,14 +1,14 @@
 use std::collections::HashMap;
 
 use super::*;
-use crate::providers::google_ai::{config::resolve_google_ai_config, translate::envelope};
+use crate::providers::gemini::{config::resolve_gemini_config, translate::envelope};
 use crate::traffic::redact_traffic;
 
 const SYNTHETIC_KEY: &str = "Synthetic+Key-0123456789abcdef";
 const SYNTHETIC_PREFIX: &str = "Synthetic+Ke";
 
 fn redactor_for(key: &str) -> Redactor {
-    let config = resolve_google_ai_config(&HashMap::new(), Some(&json!({"apiKey": key}))).unwrap();
+    let config = resolve_gemini_config(&HashMap::new(), Some(&json!({"apiKey": key}))).unwrap();
     Redactor::new(config.api_key.as_ref().unwrap())
 }
 
@@ -236,7 +236,7 @@ fn upstream_capture_hides_valid_malformed_and_legacy_envelopes_before_shared_red
     let valid = envelope::encode_envelope("gemini-test", &step, 1024).unwrap();
     let upstream = json!({"items": [
         {"type": "synthetic_future_step", "signature": valid},
-        ["ccp:google-ai:v2:malformed", "ccp:google-ai:v1:gemini-test:synthetic-legacy"],
+        ["ccp:gemini:v2:malformed", "ccp:google-ai:v2:gemini-test:synthetic-legacy"],
     ]});
 
     assert_eq!(

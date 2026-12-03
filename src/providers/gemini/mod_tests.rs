@@ -19,7 +19,7 @@ use super::*;
 
 fn request(stream: bool) -> MessagesRequest {
     serde_json::from_value(json!({
-        "model": "google-ai/gemini-4-neon",
+        "model": "gemini/gemini-4-neon",
         "stream": stream,
         "max_tokens": 64,
         "messages": [{"role": "user", "content": "Estimate these synthetic tokens."}]
@@ -32,7 +32,7 @@ fn context() -> RequestContext {
         req_id: "synthetic-request".into(),
         session_id: None,
         session_seq: None,
-        provider: "google-ai".into(),
+        provider: "gemini".into(),
         traffic: None,
         monitor: None,
     }
@@ -44,7 +44,7 @@ async fn response_json(response: Response) -> Value {
 }
 
 const SYNTHETIC_KEY: &str = "Synthetic-Gemini-key-for-loopback-0123456789";
-const SYNTHETIC_MODEL: &str = "google-ai/gemini-9.not-listed[1M]";
+const SYNTHETIC_MODEL: &str = "gemini/gemini-9.not-listed[1M]";
 
 struct Upstream {
     url: String,
@@ -80,8 +80,8 @@ impl Upstream {
         self.count.load(Ordering::SeqCst)
     }
 
-    fn provider(&self, upstream_streaming: bool) -> GoogleAiProvider {
-        GoogleAiProvider::from_settings(
+    fn provider(&self, upstream_streaming: bool) -> GeminiProvider {
+        GeminiProvider::from_settings(
             &HashMap::new(),
             Some(&json!({
                 "apiKey": SYNTHETIC_KEY,
@@ -192,7 +192,7 @@ async fn loopback_requests_return_buffered_messages_and_live_sse_with_the_origin
 
 #[tokio::test]
 async fn model_requests_without_a_key_explain_which_key_settings_are_read() {
-    let provider = GoogleAiProvider::from_settings(
+    let provider = GeminiProvider::from_settings(
         &HashMap::from([(
             "GOOGLE_API_KEY".into(),
             "synthetic-ignored-gemini-key".into(),
@@ -207,9 +207,9 @@ async fn model_requests_without_a_key_explain_which_key_settings_are_read() {
     assert_eq!(body["error"]["type"], "authentication_error");
     let message = body["error"]["message"].as_str().unwrap();
     for expected in [
-        "CCP_GOOGLE_AI_API_KEY",
+        "CCP_GEMINI_API_KEY",
         "GEMINI_API_KEY",
-        "googleAi.apiKey",
+        "gemini.apiKey",
         "GOOGLE_API_KEY is not read",
     ] {
         assert!(message.contains(expected), "{message}");
@@ -220,8 +220,8 @@ async fn model_requests_without_a_key_explain_which_key_settings_are_read() {
 #[tokio::test]
 async fn malformed_model_names_are_rejected_before_settings() {
     let provider =
-        GoogleAiProvider::from_settings(&HashMap::new(), Some(&json!({"clientId": false})));
-    for model in ["google-ai/[1m]", "google-ai/nested/model", "gemini-4-neon"] {
+        GeminiProvider::from_settings(&HashMap::new(), Some(&json!({"startTimeoutSecs": 901})));
+    for model in ["gemini/[1m]", "gemini/nested/model", "gemini-4-neon"] {
         let mut body = request(false);
         body.model = Some(model.into());
 
@@ -235,7 +235,7 @@ async fn malformed_model_names_are_rejected_before_settings() {
                 .unwrap()
                 .contains("model")
         );
-        assert!(!response.to_string().contains("clientId"));
+        assert!(!response.to_string().contains("startTimeoutSecs"));
 
         let error = provider
             .generate_anthropic_stream(body, context())
@@ -244,7 +244,7 @@ async fn malformed_model_names_are_rejected_before_settings() {
             .unwrap();
         assert_eq!(error.status, StatusCode::BAD_REQUEST);
         assert!(error.message.contains("model"));
-        assert!(!error.message.contains("clientId"));
+        assert!(!error.message.contains("startTimeoutSecs"));
     }
 }
 
@@ -253,96 +253,60 @@ async fn requests_report_the_invalid_setting_before_authentication() {
     for (env, file, setting, reason) in [
         (
             HashMap::new(),
-            json!({"clientId": true}),
-            "googleAi.clientId",
-            "antigravity.clientId",
-        ),
-        (
-            HashMap::new(),
-            json!({"clientSecret": null}),
-            "googleAi.clientSecret",
-            "antigravity.clientSecret",
-        ),
-        (
-            HashMap::new(),
-            json!({"userAgent": [false]}),
-            "googleAi.userAgent",
-            "antigravity.userAgent",
-        ),
-        (
-            HashMap::from([("CCP_GOOGLE_AI_CLIENT_ID".into(), String::new())]),
-            json!({}),
-            "CCP_GOOGLE_AI_CLIENT_ID",
-            "CCP_ANTIGRAVITY_CLIENT_ID",
-        ),
-        (
-            HashMap::from([("CCP_GOOGLE_AI_CLIENT_SECRET".into(), String::new())]),
-            json!({}),
-            "CCP_GOOGLE_AI_CLIENT_SECRET",
-            "CCP_ANTIGRAVITY_CLIENT_SECRET",
-        ),
-        (
-            HashMap::from([("CCP_GOOGLE_AI_USER_AGENT".into(), String::new())]),
-            json!({}),
-            "CCP_GOOGLE_AI_USER_AGENT",
-            "CCP_ANTIGRAVITY_USER_AGENT",
-        ),
-        (
-            HashMap::new(),
             json!({"baseUrl": "http://example.com"}),
-            "googleAi.baseUrl",
+            "gemini.baseUrl",
             "loopback",
         ),
         (
             HashMap::new(),
             json!({"baseUrl": "https://user@localhost"}),
-            "googleAi.baseUrl",
+            "gemini.baseUrl",
             "user name or password",
         ),
         (
             HashMap::new(),
             json!({"baseUrl": "https://localhost?"}),
-            "googleAi.baseUrl",
+            "gemini.baseUrl",
             "query or fragment",
         ),
         (
             HashMap::new(),
             json!({"baseUrl": "https://localhost#"}),
-            "googleAi.baseUrl",
+            "gemini.baseUrl",
             "query or fragment",
         ),
         (
             HashMap::new(),
             json!({"baseUrl": "https://cloudcode-pa.googleapis.com"}),
-            "googleAi.baseUrl",
-            "renamed antigravity provider",
+            "gemini.baseUrl",
+            "antigravity provider",
         ),
         (
             HashMap::new(),
             json!({"baseUrl": "https://daily-cloudcode-pa.googleapis.com"}),
-            "googleAi.baseUrl",
-            "renamed antigravity provider",
+            "gemini.baseUrl",
+            "antigravity provider",
         ),
         (
             HashMap::new(),
             json!({"apiKey": "synthetic-invalid-key\u{0}"}),
-            "googleAi.apiKey",
+            "gemini.apiKey",
             "HTTP header value",
         ),
         (
             HashMap::new(),
             json!({"startTimeoutSecs": 901}),
-            "googleAi.startTimeoutSecs",
+            "gemini.startTimeoutSecs",
             "30 to 900",
         ),
         (
             HashMap::new(),
             json!("synthetic-malformed-settings"),
-            "googleAi",
+            "gemini",
             "must be a JSON object",
         ),
     ] {
-        let provider = GoogleAiProvider::from_settings(&env, Some(&file));
+        let provider = GeminiProvider::from_settings(&env, Some(&file));
 
         for response in [
             provider.handle_messages(request(false), context()).await,
@@ -366,7 +330,7 @@ async fn requests_report_the_invalid_setting_before_authentication() {
 #[tokio::test]
 async fn estimates_tokens_locally_with_or_without_a_key() {
     for file in [json!({}), json!({"apiKey": "synthetic-local-count-key"})] {
-        let provider = GoogleAiProvider::from_settings(&HashMap::new(), Some(&file));
+        let provider = GeminiProvider::from_settings(&HashMap::new(), Some(&file));
         let expected = count_tokens::count_tokens(&request(false));
 
         let response = provider
@@ -383,43 +347,21 @@ async fn estimates_tokens_locally_with_or_without_a_key() {
 
 #[tokio::test]
 async fn invalid_requests_are_rejected_without_upstream_arrivals() {
-    use crate::providers::google_ai::translate::envelope::encode_envelope;
+    use crate::providers::gemini::translate::envelope::encode_envelope;
     let upstream = Upstream::spawn(|_, _| async { StatusCode::IM_A_TEAPOT.into_response() }).await;
-    let base = json!({"baseUrl":upstream.url,"apiKey":SYNTHETIC_KEY});
-    for name in ["clientId", "clientSecret", "userAgent"] {
-        let mut file = base.clone();
-        file[name] = json!(null);
-        let response = GoogleAiProvider::from_settings(&HashMap::new(), Some(&file))
-            .handle_messages(request(false), context())
-            .await;
-        assert_eq!(response.status(), StatusCode::BAD_REQUEST, "{name}");
-    }
-    for name in [
-        "CCP_GOOGLE_AI_CLIENT_ID",
-        "CCP_GOOGLE_AI_CLIENT_SECRET",
-        "CCP_GOOGLE_AI_USER_AGENT",
-    ] {
-        let response = GoogleAiProvider::from_settings(
-            &HashMap::from([(name.into(), String::new())]),
-            Some(&base),
-        )
-        .handle_messages(request(false), context())
-        .await;
-        assert_eq!(response.status(), StatusCode::BAD_REQUEST, "{name}");
-    }
     let bad_base =
         json!({"baseUrl":format!("{}/?invalid=query", upstream.url), "apiKey":SYNTHETIC_KEY});
-    let response = GoogleAiProvider::from_settings(&HashMap::new(), Some(&bad_base))
+    let response = GeminiProvider::from_settings(&HashMap::new(), Some(&bad_base))
         .handle_messages(request(false), context())
         .await;
     assert_eq!(response.status(), StatusCode::BAD_REQUEST);
     let no_key = json!({"baseUrl":upstream.url});
-    let response = GoogleAiProvider::from_settings(&HashMap::new(), Some(&no_key))
+    let response = GeminiProvider::from_settings(&HashMap::new(), Some(&no_key))
         .handle_messages(request(false), context())
         .await;
     assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
     let mut malformed_model = request(false);
-    malformed_model.model = Some("google-ai/nested/model".into());
+    malformed_model.model = Some("gemini/nested/model".into());
     let provider = upstream.provider(true);
     let response = provider.handle_messages(malformed_model, context()).await;
     assert_eq!(response.status(), StatusCode::BAD_REQUEST);
@@ -546,7 +488,7 @@ async fn a_connection_closed_before_headers_is_retried() {
         }
     });
     let provider =
-        GoogleAiProvider::from_settings(&HashMap::new(), Some(&file)).with_timings(Timings {
+        GeminiProvider::from_settings(&HashMap::new(), Some(&file)).with_timings(Timings {
             start_timeout: Some(Duration::from_secs(3)),
             retry_wait: Some(Duration::ZERO),
             ..Timings::default()
@@ -739,7 +681,7 @@ async fn unoverridden_start_deadline_uses_default_and_configured_settings() {
         if let Some(secs) = configured {
             settings["startTimeoutSecs"] = json!(secs);
         }
-        let provider = GoogleAiProvider::from_settings(&HashMap::new(), Some(&settings));
+        let provider = GeminiProvider::from_settings(&HashMap::new(), Some(&settings));
         let start = Instant::now();
         let pending = provider.handle_messages(request(true), context());
         tokio::pin!(pending);
@@ -863,7 +805,7 @@ async fn oversize_stream_and_buffered_bodies_fail_before_parsing_or_eof() {
         .await;
         let file = json!({"baseUrl":upstream.url,"apiKey":SYNTHETIC_KEY,"upstreamStreaming":streamed,"maxThoughtBytes":256});
         let provider =
-            GoogleAiProvider::from_settings(&HashMap::new(), Some(&file)).with_timings(Timings {
+            GeminiProvider::from_settings(&HashMap::new(), Some(&file)).with_timings(Timings {
                 start_timeout: Some(Duration::from_secs(3)),
                 ..Timings::default()
             });
@@ -1029,7 +971,7 @@ async fn upstream_key_echoes_are_scrubbed_from_errors_and_every_capture_file() {
             "020-upstream-request",
             "021-upstream-request-metadata",
             "030-upstream-response-headers",
-            "061-google-ai-stream-summary",
+            "061-gemini-stream-summary",
         ] {
             assert!(
                 names.iter().any(|name| name.contains(expected)),
@@ -1263,7 +1205,7 @@ async fn punctuation_in_the_configured_key_cannot_corrupt_the_sse_error_schema()
         ))
     })
     .await;
-    let provider = GoogleAiProvider::from_settings(
+    let provider = GeminiProvider::from_settings(
         &HashMap::new(),
         Some(&json!({
             "apiKey": PUNCTUATION_KEY, "baseUrl": upstream.url,
@@ -1794,7 +1736,7 @@ async fn exact_sse_frame_limit_distinguishes_valid_data_malformed_utf8_and_overf
         })
         .await;
         let file = json!({"apiKey":SYNTHETIC_KEY,"baseUrl":upstream.url,"maxThoughtBytes":1});
-        let provider = GoogleAiProvider::from_settings(&HashMap::new(), Some(&file));
+        let provider = GeminiProvider::from_settings(&HashMap::new(), Some(&file));
         let response = provider.handle_messages(request(false), context()).await;
         if let Some(expected) = expected_error {
             assert_eq!(response.status(), StatusCode::BAD_GATEWAY);

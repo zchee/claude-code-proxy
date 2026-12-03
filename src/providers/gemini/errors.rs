@@ -217,7 +217,7 @@ fn mapped_error(
         Some(StatusCode::BAD_REQUEST | StatusCode::PAYLOAD_TOO_LARGE) => ("invalid_request_error", None),
         Some(StatusCode::NOT_FOUND) if code == Some("model_not_found") => (
             "invalid_request_error",
-            Some("Check the model name after `google-ai/`.".to_owned()),
+            Some("Check the model name after `gemini/`.".to_owned()),
         ),
         Some(StatusCode::UNAUTHORIZED) => (
             "authentication_error",

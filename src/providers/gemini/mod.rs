@@ -31,7 +31,7 @@ use crate::providers::{
 use crate::registry::normalize_incoming_model;
 
 use self::config::{
-    ConfigError, KEY_SETUP, ResolvedGoogleAiConfig, resolve_google_ai_config, settings_env,
+    ConfigError, KEY_SETUP, ResolvedGeminiConfig, resolve_gemini_config, settings_env,
 };
 use self::{
     client::{Reply, RequestLog, RunRequest, Timings},
@@ -42,21 +42,21 @@ use self::{
 const DISPLAY_NAME: &str = "Gemini API";
 
 /// The Gemini Developer API provider. Invalid settings are kept for request-time reporting.
-pub struct GoogleAiProvider {
-    settings: Result<ResolvedGoogleAiConfig, ConfigError>,
+pub struct GeminiProvider {
+    settings: Result<ResolvedGeminiConfig, ConfigError>,
     client: OnceLock<Result<reqwest::Client, ProviderError>>,
     timings: Timings,
 }
 
-impl GoogleAiProvider {
+impl GeminiProvider {
     /// Loads settings without initiating authentication or network access.
     pub fn new() -> Self {
         Self::with_settings(load_settings())
     }
 
-    /// Resolves settings from an explicit environment copy and `googleAi` object without reading either source.
+    /// Resolves settings from an explicit environment copy and `gemini` object without reading either source.
     pub fn from_settings(env: &HashMap<String, String>, file: Option<&Value>) -> Self {
-        Self::with_settings(resolve_google_ai_config(env, file))
+        Self::with_settings(resolve_gemini_config(env, file))
     }
 
     /// Sets custom deadlines and retry timing for subsequent requests.
@@ -65,7 +65,7 @@ impl GoogleAiProvider {
         self
     }
 
-    fn with_settings(settings: Result<ResolvedGoogleAiConfig, ConfigError>) -> Self {
+    fn with_settings(settings: Result<ResolvedGeminiConfig, ConfigError>) -> Self {
         Self {
             settings,
             client: OnceLock::new(),
@@ -73,7 +73,7 @@ impl GoogleAiProvider {
         }
     }
 
-    fn settings(&self) -> Result<&ResolvedGoogleAiConfig, ProviderError> {
+    fn settings(&self) -> Result<&ResolvedGeminiConfig, ProviderError> {
         self.settings
             .as_ref()
             .map_err(|error| invalid_request(error.to_string()))
@@ -153,16 +153,16 @@ impl GoogleAiProvider {
     }
 }
 
-impl Default for GoogleAiProvider {
+impl Default for GeminiProvider {
     fn default() -> Self {
         Self::new()
     }
 }
 
 #[async_trait]
-impl Provider for GoogleAiProvider {
+impl Provider for GeminiProvider {
     fn name(&self) -> &'static str {
-        "google-ai"
+        "gemini"
     }
 
     fn supported_models(&self) -> Vec<String> {
@@ -170,7 +170,7 @@ impl Provider for GoogleAiProvider {
     }
 
     fn cli(&self) -> &'static dyn CliHandlers {
-        &GoogleAiCli
+        &GeminiCli
     }
 
     async fn handle_messages(&self, body: MessagesRequest, ctx: RequestContext) -> Response {
@@ -251,18 +251,18 @@ fn invalid_request(reason: impl Into<String>) -> ProviderError {
     )
 }
 
-fn load_settings() -> Result<ResolvedGoogleAiConfig, ConfigError> {
-    let file = crate::config::google_ai_file_config(&crate::paths::config_dir());
-    resolve_google_ai_config(&settings_env(), file.as_ref())
+fn load_settings() -> Result<ResolvedGeminiConfig, ConfigError> {
+    let file = crate::config::gemini_file_config(&crate::paths::config_dir());
+    resolve_gemini_config(&settings_env(), file.as_ref())
 }
 
 fn missing_key_message() -> String {
     format!("Gemini API key is not configured. {KEY_SETUP}")
 }
 
-struct GoogleAiCli;
+struct GeminiCli;
 
-impl CliHandlers for GoogleAiCli {
+impl CliHandlers for GeminiCli {
     fn login(&self) -> anyhow::Result<()> {
         anyhow::bail!("{DISPLAY_NAME} uses an API key. {KEY_SETUP}")
     }

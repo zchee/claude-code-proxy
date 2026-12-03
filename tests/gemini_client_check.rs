@@ -9,7 +9,7 @@ use claude_code_proxy::providers::grok::translate::stream::SseDecoder;
 use serde_json::{Value, json};
 use uuid::Uuid;
 
-#[path = "support/google_ai_client_check.rs"]
+#[path = "support/gemini_client_check.rs"]
 mod support;
 
 use support::{

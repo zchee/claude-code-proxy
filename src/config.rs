@@ -195,10 +195,10 @@ fn read_file_config(config_dir: &Path) -> Option<FileConfig> {
 }
 
 /// Loads the Gemini API block independently of typed sibling settings.
-pub(crate) fn google_ai_file_config(config_dir: &Path) -> Option<serde_json::Value> {
+pub(crate) fn gemini_file_config(config_dir: &Path) -> Option<serde_json::Value> {
     let raw = fs::read_to_string(config_dir.join("config.json")).ok()?;
     let mut file: serde_json::Value = serde_json::from_str(&raw).ok()?;
-    file.as_object_mut()?.remove("googleAi")
+    file.as_object_mut()?.remove("gemini")
 }
 
 pub fn load_config() -> LoadedConfig {
@@ -314,14 +314,14 @@ fn config_override_summary_lines_for_env(
     cfg: &LoadedConfig,
     env: &HashMap<String, String>,
 ) -> Vec<String> {
-    use crate::providers::google_ai::config::{ApiKeySource, resolve_google_ai_config};
+    use crate::providers::gemini::config::{ApiKeySource, resolve_gemini_config};
 
     let file = read_file_config(&cfg.config_dir);
     // Listed from the resolved sources so the summary cannot disagree with
     // what the provider uses, including blank values that fall through.
     let vertex = resolve_vertex_config(env, &cfg.config_dir);
-    let google_ai_file = google_ai_file_config(&cfg.config_dir);
-    let google_ai = resolve_google_ai_config(env, google_ai_file.as_ref());
+    let gemini_file = gemini_file_config(&cfg.config_dir);
+    let gemini = resolve_gemini_config(env, gemini_file.as_ref());
     let vertex_endpoints = resolve_vertex_endpoints(&cfg.config_dir);
     let vertex_settings = [
         ("vertex.project", vertex.project_setting.as_ref()),
@@ -414,19 +414,19 @@ fn config_override_summary_lines_for_env(
     } else if env.contains_key("LM_API_TOKEN") {
         out.push("lmstudio.apiKey (LM Studio env)".to_string());
     }
-    if let Ok(google_ai) = google_ai {
-        if let Some(source) = google_ai.api_key_source {
+    if let Ok(gemini) = gemini {
+        if let Some(source) = gemini.api_key_source {
             out.push(
                 match source {
-                    ApiKeySource::ProxyEnv => "googleAi.apiKey (env)",
-                    ApiKeySource::GeminiEnv => "googleAi.apiKey (GEMINI_API_KEY)",
-                    ApiKeySource::File => "googleAi.apiKey (config)",
+                    ApiKeySource::ProxyEnv => "gemini.apiKey (env)",
+                    ApiKeySource::GeminiEnv => "gemini.apiKey (GEMINI_API_KEY)",
+                    ApiKeySource::File => "gemini.apiKey (config)",
                 }
                 .to_string(),
             );
         }
-        if env.contains_key("CCP_GOOGLE_AI_BASE_URL") {
-            out.push("googleAi.baseUrl (env)".to_string());
+        if env.contains_key("CCP_GEMINI_BASE_URL") {
+            out.push("gemini.baseUrl (env)".to_string());
         }
     }
     if env.contains_key("CCP_ANTIGRAVITY_CLIENT_ID") {
@@ -2873,7 +2873,7 @@ mod tests {
     }
 
     #[test]
-    fn malformed_google_ai_block_does_not_hide_other_providers_settings() {
+    fn malformed_gemini_block_does_not_hide_other_providers_settings() {
         let config = tempfile::TempDir::new().unwrap();
         for malformed in [
             serde_json::json!("synthetic-wrong-type"),
@@ -2881,94 +2881,76 @@ mod tests {
         ] {
             std::fs::write(
                 config.path().join("config.json"),
-                serde_json::json!({"googleAi": malformed, "opencode": {"baseUrl": "http://127.0.0.1:8000/zen"}}).to_string(),
+                serde_json::json!({"gemini": malformed, "opencode": {"baseUrl": "http://127.0.0.1:8000/zen"}}).to_string(),
             ).unwrap();
 
             let env = HashMap::new();
             let opencode = resolve_opencode_config(&env, config.path());
-            let google_ai = google_ai_file_config(config.path());
+            let gemini = gemini_file_config(config.path());
 
             assert_eq!(opencode.base_url, "http://127.0.0.1:8000/zen");
-            assert_eq!(google_ai.as_ref(), Some(&malformed));
-            let error = crate::providers::google_ai::config::resolve_google_ai_config(
-                &env,
-                google_ai.as_ref(),
-            )
-            .unwrap_err();
-            assert!(
-                error
-                    .to_string()
-                    .contains("googleAi: must be a JSON object")
-            );
+            assert_eq!(gemini.as_ref(), Some(&malformed));
+            let error =
+                crate::providers::gemini::config::resolve_gemini_config(&env, gemini.as_ref())
+                    .unwrap_err();
+            assert!(error.to_string().contains("gemini: must be a JSON object"));
         }
     }
 
     #[test]
-    fn invalid_sibling_settings_do_not_hide_legacy_google_ai_settings() {
-        use crate::providers::google_ai::config::resolve_google_ai_config;
-
+    fn settings_under_the_earlier_provider_key_are_not_read() {
         let config = tempfile::TempDir::new().unwrap();
         std::fs::write(
             config.path().join("config.json"),
-            r#"{"opencode":{"baseUrl":false},"googleAi":{"clientId":null}}"#,
+            r#"{"googleAi":{"apiKey":"synthetic-earlier-file-key","clientId":null}}"#,
         )
         .unwrap();
 
-        let file = google_ai_file_config(config.path());
-        let error = resolve_google_ai_config(&HashMap::new(), file.as_ref())
-            .unwrap_err()
-            .to_string();
-
-        assert!(
-            error.contains("googleAi.clientId") && error.contains("antigravity.clientId"),
-            "{error}"
-        );
+        assert!(gemini_file_config(config.path()).is_none());
     }
 
     #[test]
-    fn google_ai_settings_and_summary_survive_invalid_sibling_settings() {
-        use crate::providers::google_ai::config::{
-            ApiKeySource, ApiVersion, resolve_google_ai_config,
-        };
+    fn gemini_settings_and_summary_survive_invalid_sibling_settings() {
+        use crate::providers::gemini::config::{ApiKeySource, ApiVersion, resolve_gemini_config};
 
         let config = tempfile::TempDir::new().unwrap();
         let path = config.path().join("config.json");
         let url = "http://127.0.0.1:8000/gemini";
         std::fs::write(&path, serde_json::json!({
             "opencode": {"baseUrl": false},
-            "googleAi": {"baseUrl": url, "apiVersion": "v1", "apiKey": "synthetic-file-gemini-key"},
+            "gemini": {"baseUrl": url, "apiVersion": "v1", "apiKey": "synthetic-file-gemini-key"},
         }).to_string()).unwrap();
         let env = HashMap::new();
         let loaded = load_config_from_env(&env, config.path().to_path_buf());
 
-        let file = google_ai_file_config(config.path());
-        let settings = resolve_google_ai_config(&env, file.as_ref()).unwrap();
+        let file = gemini_file_config(config.path());
+        let settings = resolve_gemini_config(&env, file.as_ref()).unwrap();
         let lines = config_override_summary_lines_for_env(&loaded, &env);
 
         assert_eq!(settings.base_url.as_str(), url);
         assert_eq!(settings.api_version, ApiVersion::V1);
         assert!(settings.api_key.is_some());
         assert_eq!(settings.api_key_source, Some(ApiKeySource::File));
-        assert!(lines.iter().any(|line| line == "googleAi.apiKey (config)"));
+        assert!(lines.iter().any(|line| line == "gemini.apiKey (config)"));
         assert!(!lines.iter().any(|line| line.contains("synthetic-file")));
 
         std::fs::write(
             path,
-            r#"{"googleAi":{"apiKey":"synthetic-file-gemini-key"},"opencode":"#,
+            r#"{"gemini":{"apiKey":"synthetic-file-gemini-key"},"opencode":"#,
         )
         .unwrap();
-        assert!(google_ai_file_config(config.path()).is_none());
+        assert!(gemini_file_config(config.path()).is_none());
     }
 
     #[test]
-    fn google_ai_startup_summary_names_only_the_effective_key_and_base_url_sources() {
+    fn gemini_startup_summary_names_only_the_effective_key_and_base_url_sources() {
         let config = tempfile::TempDir::new().unwrap();
         let file_key = "synthetic-file-gemini-key";
         let gemini_key = "synthetic-gemini-env-key";
         let proxy_key = "synthetic-proxy-env-key";
         std::fs::write(
             config.path().join("config.json"),
-            serde_json::json!({"googleAi": {"apiKey": file_key}}).to_string(),
+            serde_json::json!({"gemini": {"apiKey": file_key}}).to_string(),
         )
         .unwrap();
         let mut env = HashMap::new();
@@ -2978,24 +2960,24 @@ mod tests {
             (
                 "GOOGLE_API_KEY",
                 "synthetic-ignored-key",
-                "googleAi.apiKey (config)",
+                "gemini.apiKey (config)",
             ),
             (
                 "GEMINI_API_KEY",
                 gemini_key,
-                "googleAi.apiKey (GEMINI_API_KEY)",
+                "gemini.apiKey (GEMINI_API_KEY)",
             ),
-            ("CCP_GOOGLE_AI_API_KEY", proxy_key, "googleAi.apiKey (env)"),
+            ("CCP_GEMINI_API_KEY", proxy_key, "gemini.apiKey (env)"),
         ] {
             env.insert(name.into(), value.into());
-            env.insert("CCP_GOOGLE_AI_BASE_URL".into(), base_url.into());
+            env.insert("CCP_GEMINI_BASE_URL".into(), base_url.into());
             let lines = config_override_summary_lines_for_env(&loaded, &env);
             let lines: Vec<_> = lines
                 .iter()
                 .map(String::as_str)
-                .filter(|line| line.starts_with("googleAi."))
+                .filter(|line| line.starts_with("gemini."))
                 .collect();
-            assert_eq!(lines, [expected, "googleAi.baseUrl (env)"]);
+            assert_eq!(lines, [expected, "gemini.baseUrl (env)"]);
         }
     }
 

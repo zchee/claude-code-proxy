@@ -5,12 +5,10 @@ use std::fmt::Write;
 
 use serde_json::{Map, Value, json};
 
-use super::envelope::{
-    EnvelopeError, decode_envelope, display_text, is_google_ai_thought_signature,
-};
+use super::envelope::{EnvelopeError, decode_envelope, display_text, is_gemini_thought_signature};
 use crate::anthropic::schema::MessagesRequest;
-use crate::providers::google_ai::{
-    config::ResolvedGoogleAiConfig,
+use crate::providers::gemini::{
+    config::ResolvedGeminiConfig,
     models::{ThinkingLevel, clamp_thinking, max_output_tokens},
 };
 use crate::providers::translate_shared::{
@@ -99,7 +97,7 @@ impl std::fmt::Debug for RequestError {
 /// Returns an error for an invalid owned thought envelope or invalid input.
 pub fn prepare_request(
     req: &MessagesRequest,
-    settings: &ResolvedGoogleAiConfig,
+    settings: &ResolvedGeminiConfig,
     upstream_model: &str,
 ) -> Result<PreparedRequest, RequestError> {
     prepare_with_policy(req, settings, upstream_model, MISSING_THOUGHT_POLICY)
@@ -107,7 +105,7 @@ pub fn prepare_request(
 
 fn prepare_with_policy(
     req: &MessagesRequest,
-    settings: &ResolvedGoogleAiConfig,
+    settings: &ResolvedGeminiConfig,
     upstream_model: &str,
     policy: MissingThoughtPolicy,
 ) -> Result<PreparedRequest, RequestError> {
@@ -644,8 +642,7 @@ impl History<'_> {
         thinking: &str,
         signature: Option<&str>,
     ) -> Result<bool, RequestError> {
-        let Some(signature) = signature.filter(|value| is_google_ai_thought_signature(value))
-        else {
+        let Some(signature) = signature.filter(|value| is_gemini_thought_signature(value)) else {
             self.diagnostics.foreign_thinking_dropped += 1;
             return Ok(false);
         };

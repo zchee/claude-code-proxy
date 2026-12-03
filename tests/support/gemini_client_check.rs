@@ -31,18 +31,18 @@ use tokio::{
     time::{sleep_until, timeout},
 };
 
-#[path = "google_ai_proxy_listener.rs"]
+#[path = "gemini_proxy_listener.rs"]
 mod proxy_listener;
 
-pub(super) const MODEL: &str = "google-ai/gemini-4-neon";
+pub(super) const MODEL: &str = "gemini/gemini-4-neon";
 pub(super) const DONE: &str = "synthetic complete";
 pub(super) const CALL_ID: &str = "synthetic_write";
 
 /// Check the opt-in before resolving any executable or creating any resources.
 pub(super) async fn gated(operation: impl AsyncFnOnce(PathBuf) -> Result<()>) -> Result<()> {
     if let Some(claude) = resolve_claude(
-        env::var_os("CCP_GOOGLE_AI_CLIENT_CHECK").as_deref(),
-        env::var_os("CCP_GOOGLE_AI_CLIENT_CHECK_CLAUDE")
+        env::var_os("CCP_GEMINI_CLIENT_CHECK").as_deref(),
+        env::var_os("CCP_GEMINI_CLIENT_CHECK_CLAUDE")
             .as_deref()
             .map(Path::new),
         env::var_os("PATH").as_deref(),
@@ -63,7 +63,7 @@ pub(super) fn resolve_claude(
     }
     if let Some(path) = explicit {
         if !path.is_absolute() {
-            eprintln!("skipping {path:?}: CCP_GOOGLE_AI_CLIENT_CHECK_CLAUDE must be absolute");
+            eprintln!("skipping {path:?}: CCP_GEMINI_CLIENT_CHECK_CLAUDE must be absolute");
             return None;
         }
         return match resolve_candidate(path) {
@@ -476,7 +476,7 @@ async fn messages(
 
 /// Allocate a persistent record directory without mixing parallel or repeated runs.
 pub(super) fn evidence(label: &str) -> Result<PathBuf> {
-    let root = Path::new(env!("CARGO_TARGET_TMPDIR")).join("google-ai-client-check/requests");
+    let root = Path::new(env!("CARGO_TARGET_TMPDIR")).join("gemini-client-check/requests");
     fs::create_dir_all(&root)?;
     let path = tempfile::Builder::new()
         .prefix(&format!("synthetic_{label}_"))
@@ -522,10 +522,10 @@ impl Proxy {
             .env("CCP_BIND_ADDRESS", "127.0.0.1")
             .env("CCP_LMSTUDIO_ENABLED", "0")
             .env(
-                "CCP_GOOGLE_AI_API_KEY",
+                "CCP_GEMINI_API_KEY",
                 "synthetic-gemini-key-0123456789abcdef",
             )
-            .env("CCP_GOOGLE_AI_BASE_URL", &fixture.origin)
+            .env("CCP_GEMINI_BASE_URL", &fixture.origin)
             .stdout(Stdio::null())
             .stderr(fs::File::create(&stderr)?)
             .spawn()?;
@@ -674,7 +674,7 @@ pub(super) fn envelope(thought: &Value) -> String {
     let bytes = format!(r#"{{"v":2,"model":"gemini-4-neon","step":{thought}}}"#);
     let hash = Sha256::digest(&bytes);
     format!(
-        "ccp:google-ai:v2:{}.{}",
+        "ccp:gemini:v2:{}.{}",
         URL_SAFE_NO_PAD.encode(&bytes),
         URL_SAFE_NO_PAD.encode(&hash[..16])
     )

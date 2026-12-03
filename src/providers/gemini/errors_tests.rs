@@ -5,7 +5,7 @@ use http::HeaderValue;
 use serde_json::json;
 
 use super::*;
-use crate::providers::google_ai::{
+use crate::providers::gemini::{
     config::UnknownPolicy,
     translate::wire::{Classifier, Event, Frame, Status, classify_frame},
 };
@@ -147,7 +147,7 @@ fn unlisted_http_client_errors_are_invalid_requests_without_a_model_hint() {
         );
         assert!(!failure.retryable, "{status}: {body}");
         assert!(
-            !failure.error.message.contains("google-ai/"),
+            !failure.error.message.contains("gemini/"),
             "{status}: {body}"
         );
     }
@@ -194,9 +194,9 @@ fn unknown_stream_error_codes_remain_api_errors() {
 #[test]
 fn authentication_error_names_the_setting_that_supplied_the_key() {
     for (source, setting) in [
-        (ApiKeySource::ProxyEnv, "CCP_GOOGLE_AI_API_KEY"),
+        (ApiKeySource::ProxyEnv, "CCP_GEMINI_API_KEY"),
         (ApiKeySource::GeminiEnv, "GEMINI_API_KEY"),
-        (ApiKeySource::File, "googleAi.apiKey"),
+        (ApiKeySource::File, "gemini.apiKey"),
     ] {
         let hints = Hints {
             key_source: Some(source),
@@ -233,7 +233,7 @@ fn billing_and_model_errors_add_actionable_hints() {
         (
             404,
             "model_not_found",
-            "Check the model name after `google-ai/`.",
+            "Check the model name after `gemini/`.",
         ),
     ] {
         let body = json!({"error":{"code":code,"message":MESSAGE}}).to_string();

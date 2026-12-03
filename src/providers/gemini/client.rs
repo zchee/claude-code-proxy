@@ -30,7 +30,7 @@ use crate::{
 };
 
 use super::{
-    config::{GeminiApiKey, ResolvedGoogleAiConfig},
+    config::{GeminiApiKey, ResolvedGeminiConfig},
     errors::{self, Hints, HttpFailure},
     invalid_request,
     redact::Redactor,
@@ -73,7 +73,7 @@ impl Default for Timings {
     }
 }
 
-fn endpoint(settings: &ResolvedGoogleAiConfig) -> Result<Url, ProviderError> {
+fn endpoint(settings: &ResolvedGeminiConfig) -> Result<Url, ProviderError> {
     let mut url = settings.base_url.clone();
     url.path_segments_mut()
         .map_err(|()| invalid_request("Invalid Gemini API base URL"))?
@@ -84,7 +84,7 @@ fn endpoint(settings: &ResolvedGoogleAiConfig) -> Result<Url, ProviderError> {
 
 fn outbound_request(
     client: &Client,
-    settings: &ResolvedGoogleAiConfig,
+    settings: &ResolvedGeminiConfig,
     key: &GeminiApiKey,
     prepared: &PreparedRequest,
 ) -> Result<Request, ProviderError> {
@@ -117,7 +117,7 @@ struct LogRecord {
 
 impl LogRecord {
     fn write(self) {
-        let logger = crate::logging::create_logger("google-ai");
+        let logger = crate::logging::create_logger("gemini");
         match self.level {
             LogLevel::Debug => logger.debug(self.event, Some(self.fields)),
             LogLevel::Warn => logger.warn(self.event, Some(self.fields)),
@@ -169,7 +169,7 @@ impl RequestLog {
     fn failure(&self, kind: &'static str, attempt: u64) -> LogRecord {
         self.record(
             LogLevel::Warn,
-            "google_ai_stream_failed",
+            "gemini_stream_failed",
             [("kind", json!(kind)), ("attempt", json!(attempt))],
         )
     }
@@ -183,7 +183,7 @@ impl RequestLog {
     pub(super) fn envelope_rejected(&self, reason: &'static str) {
         self.record(
             LogLevel::Warn,
-            "google_ai_envelope_rejected",
+            "gemini_envelope_rejected",
             [("reason", json!(reason))],
         )
         .write();
@@ -200,15 +200,15 @@ impl RequestLog {
         let mut records = Vec::new();
         for (event, count) in [
             (
-                "google_ai_thinking_text_mismatch",
+                "gemini_thinking_text_mismatch",
                 diagnostics.thinking_text_mismatches,
             ),
             (
-                "google_ai_foreign_thinking_dropped",
+                "gemini_foreign_thinking_dropped",
                 diagnostics.foreign_thinking_dropped,
             ),
             (
-                "google_ai_cross_model_thought",
+                "gemini_cross_model_thought",
                 diagnostics.cross_model_thoughts,
             ),
         ] {
@@ -223,7 +223,7 @@ impl RequestLog {
             };
             records.push(self.record(
                 LogLevel::Warn,
-                "google_ai_history_downgrade",
+                "gemini_history_downgrade",
                 [
                     ("reason", json!("missing_thought")),
                     ("action", json!(action)),
@@ -233,7 +233,7 @@ impl RequestLog {
         if diagnostics.missing_tool_results != 0 || diagnostics.orphan_tool_results != 0 {
             records.push(self.record(
                 LogLevel::Warn,
-                "google_ai_history_repair",
+                "gemini_history_repair",
                 [
                     (
                         "missing_tool_results",
@@ -249,7 +249,7 @@ impl RequestLog {
         for field in &diagnostics.dropped_fields {
             records.push(self.record(
                 LogLevel::Debug,
-                "google_ai_request_field_dropped",
+                "gemini_request_field_dropped",
                 [("field", json!(field))],
             ));
         }
@@ -289,12 +289,12 @@ impl DiagnosticLog {
             Diagnostic::Wire(wire) if self.should_log(&wire) => match wire {
                 WireDiagnostic::UnknownMetadataKey(key) => log.record(
                     LogLevel::Debug,
-                    "google_ai_unknown_metadata_key",
+                    "gemini_unknown_metadata_key",
                     [("name", json!(redactor.plain(&key)))],
                 ),
                 WireDiagnostic::UnknownSkipped { element, kind } => log.record(
                     LogLevel::Warn,
-                    "google_ai_unknown_skipped",
+                    "gemini_unknown_skipped",
                     [
                         ("element", json!(element)),
                         ("kind", json!(redactor.plain(&kind))),
@@ -302,24 +302,24 @@ impl DiagnosticLog {
                 ),
                 WireDiagnostic::Suppressed(count) => log.record(
                     LogLevel::Debug,
-                    "google_ai_diagnostics_suppressed",
+                    "gemini_diagnostics_suppressed",
                     [("attempt", json!(attempt)), ("count", json!(count))],
                 ),
             },
             Diagnostic::Wire(_) => return None,
             Diagnostic::TerminalSnapshotMismatch(index) => log.record(
                 LogLevel::Warn,
-                "google_ai_terminal_snapshot_mismatch",
+                "gemini_terminal_snapshot_mismatch",
                 [("index", json!(index))],
             ),
             Diagnostic::LargeThought(bytes) => log.record(
                 LogLevel::Debug,
-                "google_ai_thought_large",
+                "gemini_thought_large",
                 [("bytes", json!(bytes))],
             ),
             Diagnostic::IncompleteToolPrefix(counts) => log.record(
                 LogLevel::Warn,
-                "google_ai_incomplete_tool_prefix",
+                "gemini_incomplete_tool_prefix",
                 [
                     ("emitted_calls", json!(counts.emitted_calls)),
                     ("dropped_open_steps", json!(counts.dropped_open_steps)),
@@ -471,7 +471,7 @@ struct Driver {
 /// Drives the request to an error, a buffered reply, or a committed SSE body that takes over the upstream.
 pub(super) async fn run(
     client: &Client,
-    settings: &ResolvedGoogleAiConfig,
+    settings: &ResolvedGeminiConfig,
     request: RunRequest<'_>,
     context: RequestContext,
 ) -> Result<Reply, ProviderError> {
@@ -941,9 +941,9 @@ impl Drop for Driver {
         }
         if let (Some(traffic), Some(capture)) = (&self.context.traffic, self.capture.take()) {
             let name = if self.options.streamed {
-                "061-google-ai-stream-summary"
+                "061-gemini-stream-summary"
             } else {
-                "061-google-ai-buffered-summary"
+                "061-gemini-buffered-summary"
             };
             capture.finish_named(
                 traffic,

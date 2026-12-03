@@ -1,6 +1,6 @@
 use super::*;
-use crate::providers::google_ai::{
-    config::{ApiVersion, resolve_google_ai_config},
+use crate::providers::gemini::{
+    config::{ApiVersion, resolve_gemini_config},
     models::model_id,
     translate::envelope::{ENVELOPE_PREFIX, encode_envelope},
 };
@@ -71,8 +71,8 @@ fn request(body: Value) -> MessagesRequest {
     serde_json::from_value(body).expect("synthetic Anthropic request")
 }
 
-fn settings() -> ResolvedGoogleAiConfig {
-    resolve_google_ai_config(&HashMap::new(), None).expect("default settings")
+fn settings() -> ResolvedGeminiConfig {
+    resolve_gemini_config(&HashMap::new(), None).expect("default settings")
 }
 
 fn prepare(body: Value) -> PreparedRequest {
@@ -104,7 +104,7 @@ fn body_uses_only_both_documented_key_sets_and_disables_storage() {
         .insert("continuation_token".into(), json!("synthetic_continuation"));
     for version in [ApiVersion::V1, ApiVersion::V1Beta] {
         for upstream_streaming in [false, true] {
-            let config = ResolvedGoogleAiConfig {
+            let config = ResolvedGeminiConfig {
                 api_version: version,
                 upstream_streaming,
                 ..settings()
@@ -749,11 +749,13 @@ fn foreign_signatures_and_redacted_blocks_are_dropped_without_decoding() {
     let signature =
         encode_envelope(MODEL, &step, settings().max_thought_bytes).expect("synthetic sig");
     let foreign = [
+        "ccp:gemini:v1:",
         "ccp:google-ai:v1:",
+        "ccp:google-ai:v2:",
         "ccp:antigravity:v1:",
         "ccp:vertex:v1:",
-        "ccp:google-ai:v3:",
-        "ccp:google-aiish:v2:",
+        "ccp:gemini:v3:",
+        "ccp:geminiish:v2:",
         "ccp:synthetic:v2:",
         "synthetic_anthropic_",
     ];
@@ -867,7 +869,7 @@ fn owned_envelope_over_configured_cap_is_rejected() {
     let step = json!({"type":"thought", "signature":"synthetic_signature"});
     let block = thought(&step, MODEL, "");
     let req = request(json!({"messages":[{"role":"assistant","content":[block]}]}));
-    let config = ResolvedGoogleAiConfig {
+    let config = ResolvedGeminiConfig {
         max_thought_bytes: block["signature"].as_str().expect("signature").len() - 1,
         ..settings()
     };
@@ -1077,7 +1079,7 @@ fn output_limit_uses_upstream_mode_not_client_stream_setting() {
         ("synthetic_unlisted", 65_536),
     ] {
         for (stream, limit) in [(false, buffered_limit), (true, 65_536)] {
-            let config = ResolvedGoogleAiConfig {
+            let config = ResolvedGeminiConfig {
                 upstream_streaming: stream,
                 ..settings()
             };
@@ -1124,7 +1126,7 @@ fn schema_recovery_moves_nested_constraints_but_not_property_names_or_literal_va
             }, "$defs":{"synthetic":{"type":"string", "minLength":3}}
         }}]}),
     );
-    let config = ResolvedGoogleAiConfig {
+    let config = ResolvedGeminiConfig {
         drop_schema_keywords: vec!["additionalProperties".to_owned(), "minLength".to_owned()],
         ..settings()
     };
@@ -1152,7 +1154,7 @@ fn schema_note_tool(schema: Value) -> Value {
     let req = request(
         json!({"tools":[{"name":"synthetic_tool", "description":"synthetic description", "input_schema":schema}]}),
     );
-    let config = ResolvedGoogleAiConfig {
+    let config = ResolvedGeminiConfig {
         drop_schema_keywords: vec!["pattern".to_owned()],
         ..settings()
     };
@@ -1328,7 +1330,7 @@ fn schema_keyword_recovery_does_not_change_the_response_schema() {
         json!({"output_config":{"effort":"low","format":{"type":"json_schema","schema":schema}},"tools":[{"name":"synthetic_tool","input_schema":schema}]}),
     );
     for api_version in [ApiVersion::V1, ApiVersion::V1Beta] {
-        let config = ResolvedGoogleAiConfig {
+        let config = ResolvedGeminiConfig {
             api_version,
             drop_schema_keywords: vec!["additionalProperties".to_owned()],
             ..settings()
@@ -1459,20 +1461,20 @@ fn unsupported_anthropic_fields_are_dropped_but_stop_sequences_are_sent() {
 fn bare_upstream_model_after_prefix_and_context_suffix_resolution() {
     let registry = crate::registry::Registry::new(crate::config::AliasProvider::Codex);
     for (name, expected) in [
-        ("google-ai/gemini-4-neon", MODEL),
-        ("google-ai/gemini-4-neon[1m]", MODEL),
-        ("google-ai/gemini-4-argon", "gemini-4-argon"),
+        ("gemini/gemini-4-neon", MODEL),
+        ("gemini/gemini-4-neon[1m]", MODEL),
+        ("gemini/gemini-4-argon", "gemini-4-argon"),
     ] {
         assert_eq!(
             registry
                 .provider_for_model(name, None)
                 .expect("provider")
                 .name(),
-            "google-ai"
+            "gemini"
         );
         let req = request(json!({"model":name}));
         let normalized = normalize_incoming_model(req.model.as_deref().expect("requested model"));
-        let resolved = model_id(&normalized).expect("valid Google AI model route");
+        let resolved = model_id(&normalized).expect("valid Gemini API model route");
         let prepared = prepare_request(&req, &settings(), resolved).expect("valid request");
         assert_eq!(prepared.body["model"], expected);
         assert_eq!(prepared.upstream_model, expected);

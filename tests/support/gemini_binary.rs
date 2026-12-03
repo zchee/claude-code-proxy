@@ -10,7 +10,7 @@ use tokio::process::{Child, Command};
 
 use super::*;
 
-#[path = "google_ai_proxy_listener.rs"]
+#[path = "gemini_proxy_listener.rs"]
 mod proxy_listener;
 
 fn proxy_command(home: &TempDir) -> Command {
@@ -42,7 +42,7 @@ impl Proxy {
         let mut child = proxy_command(home)
             .args(["serve", "--no-monitor", "--port", "0"])
             .env(KEY_SETTING, KEY)
-            .env("CCP_GOOGLE_AI_BASE_URL", upstream.url())
+            .env("CCP_GEMINI_BASE_URL", upstream.url())
             .env("CCP_TRAFFIC_LOG", if capture { "1" } else { "0" })
             .stdout(Stdio::null())
             .stderr(fs::File::create(&stderr).unwrap())
@@ -115,10 +115,10 @@ fn assert_no_key(body: &str, location: &str) {
     }
 }
 
-fn google_ai_log_records(log: &str) -> impl Iterator<Item = Value> + '_ {
+fn gemini_log_records(log: &str) -> impl Iterator<Item = Value> + '_ {
     log.lines()
         .map(|line| serde_json::from_str::<Value>(line).expect("proxy log JSON lines"))
-        .filter(|record| record["service"] == "google-ai")
+        .filter(|record| record["service"] == "gemini")
 }
 
 #[tokio::test]
@@ -147,8 +147,8 @@ async fn proxy_log_deduplicates_wire_diagnostics_and_summarizes_each_attempt() {
     assert_text_events(&read_sse(Body::from(body)).await, MODEL);
     assert_eq!(upstream.arrivals().len(), 2);
     let log = fs::read_to_string(state_dir(&home).join("proxy.log")).unwrap();
-    let metadata: Vec<_> = google_ai_log_records(&log)
-        .filter(|record| record["msg"] == "google_ai_unknown_metadata_key")
+    let metadata: Vec<_> = gemini_log_records(&log)
+        .filter(|record| record["msg"] == "gemini_unknown_metadata_key")
         .collect();
     assert_eq!(
         metadata.len(),
@@ -176,8 +176,8 @@ async fn proxy_log_deduplicates_wire_diagnostics_and_summarizes_each_attempt() {
         names.contains("synthetic_diagnostic_00"),
         "missing ordinary metadata name: {log}"
     );
-    let suppressed: Vec<_> = google_ai_log_records(&log)
-        .filter(|record| record["msg"] == "google_ai_diagnostics_suppressed")
+    let suppressed: Vec<_> = gemini_log_records(&log)
+        .filter(|record| record["msg"] == "gemini_diagnostics_suppressed")
         .collect();
     assert_eq!(
         suppressed.len(),
@@ -299,9 +299,9 @@ async fn upstream_echoes_are_removed_from_responses_logs_and_every_capture_file(
         }
     }
     assert!(
-        google_ai_log_records(&log).any(|record| {
+        gemini_log_records(&log).any(|record| {
             record["level"] == "warn"
-                && record["msg"] == "google_ai_stream_failed"
+                && record["msg"] == "gemini_stream_failed"
                 && record["fields"]["kind"] == "upstream_error"
                 && record["fields"]["attempt"] == 1
                 && record["fields"]["model"] == UPSTREAM_MODEL
@@ -419,9 +419,9 @@ async fn a_successful_request_and_all_auth_actions_leave_legacy_auth_file_untouc
         let output = timeout(
             TEST_TIMEOUT,
             proxy_command(&home)
-                .args(["google-ai", "auth", action])
+                .args(["gemini", "auth", action])
                 .env(KEY_SETTING, KEY)
-                .env("CCP_GOOGLE_AI_BASE_URL", upstream.url())
+                .env("CCP_GEMINI_BASE_URL", upstream.url())
                 .output(),
         )
         .await
