@@ -261,6 +261,29 @@ async fn key_is_sent_only_in_the_header_and_requested_model_names_are_preserved(
 }
 
 #[tokio::test]
+async fn mid_conversation_system_message_reaches_the_upstream_as_user_input() {
+    let upstream = Upstream::start(IPV4, [fixture_sse(TEXT_SSE)]).await;
+    let provider = provider(&upstream);
+    let mut body = request(true);
+    body["messages"].as_array_mut().unwrap().push(
+        json!({"role":"system","content":"Synthetic reminder","clear_at":"next_user_message"}),
+    );
+    assert_text_events(&response_sse(send(&provider, body).await).await, MODEL);
+
+    let arrivals = upstream.arrivals();
+    assert_eq!(arrivals.len(), 1);
+    let sent: Value = serde_json::from_slice(&arrivals[0].body).unwrap();
+    assert_eq!(
+        sent["input"],
+        json!([
+            {"type":"user_input","content":[{"type":"text","text":"Synthetic prompt"}]},
+            {"type":"user_input","content":[{"type":"text","text":"Synthetic reminder"}]}
+        ])
+    );
+    assert!(sent.get("system_instruction").is_none());
+}
+
+#[tokio::test]
 async fn accepts_ipv4_and_ipv6_loopback_base_urls() {
     for ip in [IPV4, IPV6] {
         let upstream = Upstream::start(ip, [fixture_sse(TEXT_SSE)]).await;
