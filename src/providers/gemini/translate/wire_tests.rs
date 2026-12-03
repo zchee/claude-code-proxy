@@ -23,6 +23,44 @@ fn delta(value: Value) -> Value {
     json!({"event_type":"step.delta","index":0,"delta":value})
 }
 
+/// The first two events the Gemini API sent for a `store: false` request to `gemini-4-neon` on
+/// 2026-12-04. An interaction that is not stored has no ID, and Google leaves the field out of
+/// both events rather than sending an empty value.
+#[test]
+fn accepts_the_opening_events_of_an_unstored_interaction_without_an_id() {
+    let mut input = classifier(UnknownPolicy::Fail);
+
+    let created = classify(
+        &mut input,
+        json!({"event_type":"interaction.created","interaction":{"model":"gemini-4-neon","object":"interaction"}}),
+    );
+    let status = classify(
+        &mut input,
+        json!({"event_type":"interaction.status_update","status":"in_progress"}),
+    );
+
+    assert_eq!(created.event, Event::Created(None));
+    assert_eq!(status.event, Event::Status(Status::InProgress));
+}
+
+#[test]
+fn a_status_update_is_classified_by_its_status_whatever_the_unread_interaction_id_holds() {
+    for id in [json!("v1_synthetic"), json!(null), json!(7)] {
+        let mut input = classifier(UnknownPolicy::Fail);
+
+        let status = classify(
+            &mut input,
+            json!({"event_type":"interaction.status_update","interaction_id":id,"status":"requires_action"}),
+        );
+
+        assert_eq!(
+            status.event,
+            Event::Status(Status::RequiresAction),
+            "interaction_id {id}"
+        );
+    }
+}
+
 #[test]
 fn classifies_all_event_and_delta_types() {
     let mut input = classifier(UnknownPolicy::Fail);
