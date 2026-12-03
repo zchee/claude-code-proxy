@@ -256,6 +256,347 @@ fn unsupported_document_source_types_and_mime_types_are_named_without_data() {
 }
 
 #[test]
+fn system_and_developer_messages_become_user_input_where_they_were_sent() {
+    let prepared = prepare(json!({
+        "system":"synthetic top-level system",
+        "messages":[
+            {"role":"user", "content":"synthetic question"},
+            {"role":"system", "content":"synthetic reminder", "clear_at":"next_user_message", "output_config":{"effort":"low"}},
+            {"role":"assistant", "content":"synthetic answer"},
+            {"role":"developer", "content":[
+                {"type":"text", "text":"synthetic note", "cache_control":{"type":"ephemeral"}},
+                {"type":"text", "text":"synthetic second note"}
+            ]},
+            {"role":"user", "content":"synthetic follow-up"},
+            {"role":"system", "content":"synthetic closing reminder"}
+        ]
+    }));
+    assert_eq!(
+        prepared.body["input"],
+        json!([
+            {"type":"user_input", "content":[{"type":"text", "text":"synthetic question"}]},
+            {"type":"user_input", "content":[{"type":"text", "text":"synthetic reminder"}]},
+            {"type":"model_output", "content":[{"type":"text", "text":"synthetic answer"}]},
+            {"type":"user_input", "content":[
+                {"type":"text", "text":"synthetic note"},
+                {"type":"text", "text":"synthetic second note"}
+            ]},
+            {"type":"user_input", "content":[{"type":"text", "text":"synthetic follow-up"}]},
+            {"type":"user_input", "content":[{"type":"text", "text":"synthetic closing reminder"}]}
+        ])
+    );
+    assert_eq!(
+        prepared.body["system_instruction"],
+        "synthetic top-level system"
+    );
+    assert!(
+        prepared.body["generation_config"]
+            .get("thinking_level")
+            .is_none(),
+        "a per-message output_config is not applied"
+    );
+}
+
+#[test]
+fn system_message_without_text_adds_no_step() {
+    let tool_change = json!([
+        {"type":"tool_addition", "tool":{"type":"tool_reference", "name":"synthetic_added"}},
+        {"type":"tool_removal", "tool":{"type":"tool_reference", "name":"synthetic_removed"}}
+    ]);
+    let mut with_text = tool_change.clone();
+    with_text
+        .as_array_mut()
+        .expect("blocks")
+        .insert(1, json!({"type":"text", "text":"synthetic tool note"}));
+    let prepared = prepare(json!({"messages":[
+        {"role":"user", "content":"synthetic prompt"},
+        {"role":"system", "content":[]},
+        {"role":"system", "content":""},
+        {"role":"system", "content":[{"type":"text", "text":""}]},
+        {"role":"system", "content":tool_change},
+        {"role":"system", "content":with_text}
+    ]}));
+    assert_eq!(
+        prepared.body["input"],
+        json!([
+            {"type":"user_input", "content":[{"type":"text", "text":"synthetic prompt"}]},
+            {"type":"user_input", "content":[{"type":"text", "text":"synthetic tool note"}]}
+        ])
+    );
+}
+
+#[test]
+fn system_text_sent_before_a_function_result_follows_the_last_awaited_result() {
+    let prepared = prepare(json!({"messages":[
+        {"role":"assistant", "content":[
+            {"type":"tool_use", "id":"synthetic_first", "name":"synthetic_first_tool", "input":{}},
+            {"type":"tool_use", "id":"synthetic_second", "name":"synthetic_second_tool", "input":{}}
+        ]},
+        {"role":"system", "content":"synthetic held first"},
+        {"role":"user", "content":[
+            {"type":"tool_result", "tool_use_id":"synthetic_first", "content":"synthetic first result"}
+        ]},
+        {"role":"system", "content":"synthetic held second"},
+        {"role":"user", "content":[
+            {"type":"tool_result", "tool_use_id":"synthetic_second", "content":"synthetic second result"},
+            {"type":"text", "text":"synthetic after results"}
+        ]},
+        {"role":"system", "content":"synthetic after turn"}
+    ]}));
+    assert_eq!(
+        prepared.body["input"],
+        json!([
+            {"type":"function_call", "id":"synthetic_first", "name":"synthetic_first_tool", "arguments":{}},
+            {"type":"function_call", "id":"synthetic_second", "name":"synthetic_second_tool", "arguments":{}},
+            {"type":"function_result", "call_id":"synthetic_first", "name":"synthetic_first_tool", "is_error":false, "result":[{"type":"text", "text":"synthetic first result"}]},
+            {"type":"function_result", "call_id":"synthetic_second", "name":"synthetic_second_tool", "is_error":false, "result":[{"type":"text", "text":"synthetic second result"}]},
+            {"type":"user_input", "content":[
+                {"type":"text", "text":"synthetic held first"},
+                {"type":"text", "text":"synthetic held second"}
+            ]},
+            {"type":"user_input", "content":[{"type":"text", "text":"synthetic after results"}]},
+            {"type":"user_input", "content":[{"type":"text", "text":"synthetic after turn"}]}
+        ])
+    );
+    assert_eq!(prepared.diagnostics.missing_tool_results, 0);
+}
+
+#[test]
+fn system_text_after_a_signed_thought_and_call_follows_the_result() {
+    let step = json!({"type":"thought", "signature":"synthetic_signature"});
+    let prepared = prepare(json!({"messages":[
+        {"role":"assistant", "content":[
+            thought(&step, MODEL, ""),
+            {"type":"tool_use", "id":"synthetic_call", "name":"synthetic_tool", "input":{}}
+        ]},
+        {"role":"system", "content":"synthetic reminder"},
+        {"role":"user", "content":[
+            {"type":"tool_result", "tool_use_id":"synthetic_call", "content":"synthetic result"}
+        ]}
+    ]}));
+    assert_eq!(
+        prepared.body["input"],
+        json!([
+            step,
+            {"type":"function_call", "id":"synthetic_call", "name":"synthetic_tool", "arguments":{}},
+            {"type":"function_result", "call_id":"synthetic_call", "name":"synthetic_tool", "is_error":false, "result":[{"type":"text", "text":"synthetic result"}]},
+            {"type":"user_input", "content":[{"type":"text", "text":"synthetic reminder"}]}
+        ])
+    );
+    assert_eq!(prepared.diagnostics.missing_thought, None);
+}
+
+#[test]
+fn held_system_text_is_sent_before_user_text_that_precedes_the_result() {
+    let prepared = prepare(json!({"messages":[
+        {"role":"assistant", "content":[
+            {"type":"tool_use", "id":"synthetic_late", "name":"synthetic_tool", "input":{}}
+        ]},
+        {"role":"system", "content":"synthetic reminder"},
+        {"role":"user", "content":"synthetic prompt"},
+        {"role":"assistant", "content":"synthetic reply"},
+        {"role":"user", "content":[
+            {"type":"tool_result", "tool_use_id":"synthetic_late", "content":"synthetic late result"}
+        ]},
+        {"role":"system", "content":"synthetic closing reminder"}
+    ]}));
+    assert_eq!(
+        prepared.body["input"],
+        json!([
+            {"type":"function_call", "id":"synthetic_late", "name":"synthetic_tool", "arguments":{}},
+            {"type":"user_input", "content":[{"type":"text", "text":"synthetic reminder"}]},
+            {"type":"user_input", "content":[{"type":"text", "text":"synthetic prompt"}]},
+            {"type":"model_output", "content":[{"type":"text", "text":"synthetic reply"}]},
+            {"type":"function_result", "call_id":"synthetic_late", "name":"synthetic_tool", "is_error":false, "result":[{"type":"text", "text":"synthetic late result"}]},
+            {"type":"user_input", "content":[{"type":"text", "text":"synthetic closing reminder"}]}
+        ])
+    );
+}
+
+#[test]
+fn system_text_between_assistant_messages_stays_out_of_their_calls_and_results() {
+    let prepared = prepare(json!({"messages":[
+        {"role":"assistant", "content":[
+            {"type":"tool_use", "id":"synthetic_first", "name":"synthetic_first_tool", "input":{}}
+        ]},
+        {"role":"system", "content":"synthetic reminder"},
+        {"role":"assistant", "content":[
+            {"type":"text", "text":"synthetic narration"},
+            {"type":"tool_use", "id":"synthetic_second", "name":"synthetic_second_tool", "input":{}}
+        ]},
+        {"role":"user", "content":[
+            {"type":"tool_result", "tool_use_id":"synthetic_first", "content":"synthetic first result"},
+            {"type":"tool_result", "tool_use_id":"synthetic_second", "content":"synthetic second result"},
+            {"type":"text", "text":"synthetic after results"}
+        ]}
+    ]}));
+    assert_eq!(
+        prepared.body["input"],
+        json!([
+            {"type":"function_call", "id":"synthetic_first", "name":"synthetic_first_tool", "arguments":{}},
+            {"type":"model_output", "content":[{"type":"text", "text":"synthetic narration"}]},
+            {"type":"function_call", "id":"synthetic_second", "name":"synthetic_second_tool", "arguments":{}},
+            {"type":"function_result", "call_id":"synthetic_first", "name":"synthetic_first_tool", "is_error":false, "result":[{"type":"text", "text":"synthetic first result"}]},
+            {"type":"function_result", "call_id":"synthetic_second", "name":"synthetic_second_tool", "is_error":false, "result":[{"type":"text", "text":"synthetic second result"}]},
+            {"type":"user_input", "content":[{"type":"text", "text":"synthetic reminder"}]},
+            {"type":"user_input", "content":[{"type":"text", "text":"synthetic after results"}]}
+        ])
+    );
+}
+
+#[test]
+fn user_text_ahead_of_a_pending_result_releases_system_text_sent_after_it() {
+    let prepared = prepare(json!({"messages":[
+        {"role":"assistant", "content":[
+            {"type":"tool_use", "id":"synthetic_first", "name":"synthetic_first_tool", "input":{}},
+            {"type":"tool_use", "id":"synthetic_second", "name":"synthetic_second_tool", "input":{}}
+        ]},
+        {"role":"system", "content":"synthetic held"},
+        {"role":"user", "content":[
+            {"type":"tool_result", "tool_use_id":"synthetic_first", "content":"synthetic first result"},
+            {"type":"text", "text":"synthetic interjection"}
+        ]},
+        {"role":"system", "content":"synthetic not held"},
+        {"role":"user", "content":[
+            {"type":"tool_result", "tool_use_id":"synthetic_second", "content":"synthetic second result"}
+        ]}
+    ]}));
+    assert_eq!(
+        prepared.body["input"],
+        json!([
+            {"type":"function_call", "id":"synthetic_first", "name":"synthetic_first_tool", "arguments":{}},
+            {"type":"function_call", "id":"synthetic_second", "name":"synthetic_second_tool", "arguments":{}},
+            {"type":"function_result", "call_id":"synthetic_first", "name":"synthetic_first_tool", "is_error":false, "result":[{"type":"text", "text":"synthetic first result"}]},
+            {"type":"user_input", "content":[{"type":"text", "text":"synthetic held"}]},
+            {"type":"user_input", "content":[{"type":"text", "text":"synthetic interjection"}]},
+            {"type":"user_input", "content":[{"type":"text", "text":"synthetic not held"}]},
+            {"type":"function_result", "call_id":"synthetic_second", "name":"synthetic_second_tool", "is_error":false, "result":[{"type":"text", "text":"synthetic second result"}]}
+        ])
+    );
+}
+
+#[test]
+fn held_system_text_is_sent_before_user_text_between_two_results() {
+    let prepared = prepare(json!({"messages":[
+        {"role":"assistant", "content":[
+            {"type":"tool_use", "id":"synthetic_first", "name":"synthetic_first_tool", "input":{}},
+            {"type":"tool_use", "id":"synthetic_second", "name":"synthetic_second_tool", "input":{}}
+        ]},
+        {"role":"system", "content":"synthetic held"},
+        {"role":"user", "content":[
+            {"type":"tool_result", "tool_use_id":"synthetic_first", "content":"synthetic first result"},
+            {"type":"image", "source":{"type":"base64", "media_type":"image/png", "data":MEDIA}},
+            {"type":"tool_result", "tool_use_id":"synthetic_second", "content":"synthetic second result"}
+        ]}
+    ]}));
+    assert_eq!(
+        prepared.body["input"],
+        json!([
+            {"type":"function_call", "id":"synthetic_first", "name":"synthetic_first_tool", "arguments":{}},
+            {"type":"function_call", "id":"synthetic_second", "name":"synthetic_second_tool", "arguments":{}},
+            {"type":"function_result", "call_id":"synthetic_first", "name":"synthetic_first_tool", "is_error":false, "result":[{"type":"text", "text":"synthetic first result"}]},
+            {"type":"user_input", "content":[{"type":"text", "text":"synthetic held"}]},
+            {"type":"user_input", "content":[{"type":"image", "mime_type":"image/png", "data":MEDIA}]},
+            {"type":"function_result", "call_id":"synthetic_second", "name":"synthetic_second_tool", "is_error":false, "result":[{"type":"text", "text":"synthetic second result"}]}
+        ])
+    );
+}
+
+#[test]
+fn empty_user_text_does_not_end_the_wait_for_a_result() {
+    let prepared = prepare(json!({"messages":[
+        {"role":"assistant", "content":[
+            {"type":"tool_use", "id":"synthetic_first", "name":"synthetic_first_tool", "input":{}},
+            {"type":"tool_use", "id":"synthetic_second", "name":"synthetic_second_tool", "input":{}}
+        ]},
+        {"role":"system", "content":"synthetic held"},
+        {"role":"user", "content":[
+            {"type":"tool_result", "tool_use_id":"synthetic_first", "content":"synthetic first result"},
+            {"type":"text", "text":""}
+        ]},
+        {"role":"user", "content":""},
+        {"role":"user", "content":[
+            {"type":"tool_result", "tool_use_id":"synthetic_second", "content":"synthetic second result"}
+        ]}
+    ]}));
+    assert_eq!(
+        prepared.body["input"],
+        json!([
+            {"type":"function_call", "id":"synthetic_first", "name":"synthetic_first_tool", "arguments":{}},
+            {"type":"function_call", "id":"synthetic_second", "name":"synthetic_second_tool", "arguments":{}},
+            {"type":"function_result", "call_id":"synthetic_first", "name":"synthetic_first_tool", "is_error":false, "result":[{"type":"text", "text":"synthetic first result"}]},
+            {"type":"function_result", "call_id":"synthetic_second", "name":"synthetic_second_tool", "is_error":false, "result":[{"type":"text", "text":"synthetic second result"}]},
+            {"type":"user_input", "content":[{"type":"text", "text":"synthetic held"}]}
+        ])
+    );
+}
+
+#[test]
+fn system_text_after_a_call_with_a_synthesized_result_is_not_held() {
+    let prepared = prepare(json!({"messages":[
+        {"role":"assistant", "content":[
+            {"type":"tool_use", "id":"synthetic_unanswered", "name":"synthetic_tool", "input":{}}
+        ]},
+        {"role":"system", "content":"synthetic reminder"},
+        {"role":"user", "content":"synthetic prompt"}
+    ]}));
+    assert_eq!(
+        prepared.body["input"],
+        json!([
+            {"type":"function_call", "id":"synthetic_unanswered", "name":"synthetic_tool", "arguments":{}},
+            {"type":"function_result", "call_id":"synthetic_unanswered", "name":"synthetic_tool", "is_error":true, "result":"tool result unavailable"},
+            {"type":"user_input", "content":[{"type":"text", "text":"synthetic reminder"}]},
+            {"type":"user_input", "content":[{"type":"text", "text":"synthetic prompt"}]}
+        ])
+    );
+    assert_eq!(prepared.diagnostics.missing_tool_results, 1);
+}
+
+#[test]
+fn system_text_after_a_call_downgraded_to_text_is_not_held() {
+    let req = request(json!({"messages":[
+        {"role":"assistant", "content":[
+            {"type":"tool_use", "id":"synthetic_unsigned", "name":"synthetic_tool", "input":{}}
+        ]},
+        {"role":"system", "content":"synthetic reminder"},
+        {"role":"user", "content":[
+            {"type":"tool_result", "tool_use_id":"synthetic_unsigned", "content":"synthetic result"}
+        ]}
+    ]}));
+    let prepared = prepare_with_policy(
+        &req,
+        &settings(),
+        MODEL,
+        MissingThoughtPolicy::DowngradeToText,
+    )
+    .expect("downgrade succeeds");
+    assert_eq!(
+        prepared.body["input"],
+        json!([
+            {"type":"model_output", "content":[{"type":"text", "text":"[Tool call synthetic_tool: {}]"}]},
+            {"type":"user_input", "content":[{"type":"text", "text":"synthetic reminder"}]},
+            {"type":"user_input", "content":[{"type":"text", "text":"[Tool result from synthetic_tool] synthetic result"}]}
+        ])
+    );
+}
+
+#[test]
+fn unknown_message_role_is_rejected_without_echoing_it() {
+    let req = request(json!({"messages":[
+        {"role":"user", "content":"synthetic prompt"},
+        {"role":"synthetic_role", "content":"synthetic text"}
+    ]}));
+    let error = prepare_request(&req, &settings(), MODEL)
+        .err()
+        .expect("unknown role rejected");
+    assert_eq!(
+        error,
+        RequestError::InvalidRequest("Unsupported message role")
+    );
+    assert!(!error.to_string().contains("synthetic_role"));
+}
+
+#[test]
 fn assistant_text_becomes_model_output() {
     let prepared =
         prepare(json!({"messages":[{"role":"assistant", "content":"synthetic assistant"}]}));
