@@ -132,7 +132,7 @@ fn defaults_without_a_file_or_env() {
         settings.base_url.as_str(),
         "https://generativelanguage.googleapis.com/"
     );
-    assert_eq!(settings.api_version, ApiVersion::V1);
+    assert_eq!(settings.api_version, ApiVersion::V1Beta);
     assert_eq!(settings.start_timeout, Duration::from_secs(300));
     assert_eq!(settings.unknown_policy, UnknownPolicy::Fail);
     assert!(settings.drop_schema_keywords.is_empty());
@@ -144,7 +144,7 @@ fn defaults_without_a_file_or_env() {
 fn resolves_supported_overrides_from_json_and_prefers_env() {
     let file = json!({
         "baseUrl": "http://127.0.0.1:3000/api",
-        "apiVersion": "v1beta",
+        "apiVersion": "v1",
         "startTimeoutSecs": 900,
         "unknownPolicy": "skip",
         "dropSchemaKeywords": ["oneOf", "$defs"],
@@ -153,7 +153,7 @@ fn resolves_supported_overrides_from_json_and_prefers_env() {
     });
     let overrides = env(&[
         ("CCP_GOOGLE_AI_BASE_URL", "http://[::1]:4000/internal"),
-        ("CCP_GOOGLE_AI_API_VERSION", "v1"),
+        ("CCP_GOOGLE_AI_API_VERSION", "v1beta"),
         ("CCP_GOOGLE_AI_START_TIMEOUT_SECS", "30"),
         ("CCP_GOOGLE_AI_UNKNOWN_POLICY", "fail"),
         ("CCP_GOOGLE_AI_DROP_SCHEMA_KEYWORDS", " minimum, pattern "),
@@ -163,7 +163,7 @@ fn resolves_supported_overrides_from_json_and_prefers_env() {
 
     let settings = resolve_google_ai_config(&HashMap::new(), Some(&file)).unwrap();
     assert_eq!(settings.base_url.as_str(), "http://127.0.0.1:3000/api");
-    assert_eq!(settings.api_version, ApiVersion::V1Beta);
+    assert_eq!(settings.api_version, ApiVersion::V1);
     assert_eq!(settings.start_timeout, Duration::from_secs(900));
     assert_eq!(settings.unknown_policy, UnknownPolicy::Skip);
     assert_eq!(settings.drop_schema_keywords, ["oneOf", "$defs"]);
@@ -172,12 +172,35 @@ fn resolves_supported_overrides_from_json_and_prefers_env() {
 
     let settings = resolve_google_ai_config(&overrides, Some(&file)).unwrap();
     assert_eq!(settings.base_url.as_str(), "http://[::1]:4000/internal");
-    assert_eq!(settings.api_version, ApiVersion::V1);
+    assert_eq!(settings.api_version, ApiVersion::V1Beta);
     assert_eq!(settings.start_timeout, Duration::from_secs(30));
     assert_eq!(settings.unknown_policy, UnknownPolicy::Fail);
     assert_eq!(settings.drop_schema_keywords, ["minimum", "pattern"]);
     assert!(settings.upstream_streaming);
     assert_eq!(settings.max_thought_bytes, 1);
+}
+
+#[test]
+fn invalid_api_version_retains_the_validation_message() {
+    for (overrides, file, expected) in [
+        (
+            env(&[("CCP_GOOGLE_AI_API_VERSION", "v2")]),
+            json!({}),
+            "Invalid Gemini API setting CCP_GOOGLE_AI_API_VERSION: must be v1 or v1beta",
+        ),
+        (
+            HashMap::new(),
+            json!({"apiVersion":"v2"}),
+            "Invalid Gemini API setting googleAi.apiVersion: must be v1 or v1beta",
+        ),
+    ] {
+        assert_eq!(
+            resolve_google_ai_config(&overrides, Some(&file))
+                .unwrap_err()
+                .to_string(),
+            expected
+        );
+    }
 }
 
 #[test]
