@@ -1,12 +1,12 @@
 use serde_json::json;
 
 use super::*;
-use crate::providers::google_ai::translate::envelope::decode_envelope;
+use crate::providers::gemini::translate::envelope::decode_envelope;
 
 fn options(streamed: bool) -> ResponseOptions {
     ResponseOptions {
         message_id: "msg_synthetic".into(),
-        requested_model: "google-ai/gemini-synthetic[1m]".into(),
+        requested_model: "gemini/gemini-synthetic[1m]".into(),
         upstream_model: "gemini-synthetic".into(),
         envelope_cap: 1024,
         unknown_policy: UnknownPolicy::Skip,

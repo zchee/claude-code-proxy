@@ -88,8 +88,8 @@ impl Registry {
             crate::providers::opencode::advertised_models(),
         );
         models.insert(
-            "google-ai".into(),
-            crate::providers::google_ai::models::advertised_models(),
+            "gemini".into(),
+            crate::providers::gemini::models::advertised_models(),
         );
         models.insert(
             "antigravity".into(),
@@ -114,7 +114,7 @@ impl Registry {
                 "muse" => Arc::new(crate::providers::muse::MuseProvider::new()),
                 "opencode" => Arc::new(crate::providers::opencode::OpenCodeProvider::new()),
                 "vertex" => Arc::new(crate::providers::vertex::VertexProvider::new()),
-                "google-ai" => Arc::new(crate::providers::google_ai::GoogleAiProvider::new()),
+                "gemini" => Arc::new(crate::providers::gemini::GeminiProvider::new()),
                 "antigravity" => {
                     Arc::new(crate::providers::antigravity::AntigravityProvider::new())
                 }
@@ -256,8 +256,8 @@ impl Registry {
         if normalized.starts_with(crate::providers::vertex::models::MODEL_PREFIX) {
             return self.handlers.get("vertex").cloned();
         }
-        if normalized.starts_with(crate::providers::google_ai::models::MODEL_PREFIX) {
-            return self.handlers.get("google-ai").cloned();
+        if normalized.starts_with(crate::providers::gemini::models::MODEL_PREFIX) {
+            return self.handlers.get("gemini").cloned();
         }
         // Any `antigravity/` name, listed or not: Google answers for a
         // model outside the list, and the provider explains that answer.
@@ -680,14 +680,15 @@ mod tests {
     }
 
     #[test]
-    fn google_ai_routes_listed_and_unlisted_models_without_stealing_bare_gemini_ids() {
+    fn gemini_routes_listed_and_unlisted_models_without_stealing_bare_gemini_ids() {
         let registry = Registry::new(AliasProvider::Codex);
 
         for (model, expected) in [
-            ("google-ai/gemini-4-neon", "google-ai"),
-            ("google-ai/gemini-4-neon[1m]", "google-ai"),
-            ("google-ai/gemini-9-unlisted", "google-ai"),
+            ("gemini/gemini-4-neon", "gemini"),
+            ("gemini/gemini-4-neon[1m]", "gemini"),
+            ("gemini/gemini-9-unlisted", "gemini"),
             ("gemini-4-neon", "vertex"),
+            ("vertex/gemini-4-neon", "vertex"),
             ("antigravity/gemini-4-neon", "antigravity"),
         ] {
             assert_eq!(
@@ -698,8 +699,14 @@ mod tests {
         }
         assert!(
             registry
-                .provider_for_model("google-aix/gemini-4-neon", None)
+                .provider_for_model("geminix/gemini-4-neon", None)
                 .is_none()
+        );
+        assert!(
+            registry
+                .provider_for_model("google-ai/gemini-4-neon", None)
+                .is_none(),
+            "the provider's earlier prefix is not a model name"
         );
     }
 

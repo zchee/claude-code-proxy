@@ -1,16 +1,16 @@
 use serde_json::json;
 
 use super::*;
-use crate::providers::google_ai::translate::envelope::decode_envelope;
-use crate::providers::google_ai::translate::reducer::{
+use crate::providers::gemini::translate::envelope::decode_envelope;
+use crate::providers::gemini::translate::reducer::{
     Capabilities, Failure, Response, ResponseOptions,
 };
-use crate::providers::google_ai::translate::wire::Frame;
+use crate::providers::gemini::translate::wire::Frame;
 
 fn response(cap: usize, streamed: bool) -> Response {
     Response::new(ResponseOptions {
         message_id: "msg_synthetic".into(),
-        requested_model: "google-ai/gemini-synthetic[1m]".into(),
+        requested_model: "gemini/gemini-synthetic[1m]".into(),
         upstream_model: "gemini-synthetic".into(),
         envelope_cap: cap,
         unknown_policy: Default::default(),
@@ -29,7 +29,7 @@ fn delta_value(event: &SseEvent) -> Value {
 fn both_modes_echo_the_exact_model_and_finalize_usage() {
     let interaction = json!({"status":"completed","steps":[{"type":"model_output","content":[{"type":"text","text":"abc"}]}],"usage":{"total_input_tokens":11,"total_cached_tokens":3,"total_output_tokens":90,"total_thought_tokens":245}});
     let usage = json!({"input_tokens":8,"cache_read_input_tokens":3,"output_tokens":335});
-    let expected_model = "google-ai/gemini-synthetic[1m]";
+    let expected_model = "gemini/gemini-synthetic[1m]";
     let interaction = interaction.to_string();
     let streamed = response(1024, true).frame(Frame::Interaction(interaction.as_bytes()));
     let names = streamed

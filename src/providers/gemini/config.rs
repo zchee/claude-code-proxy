@@ -1,4 +1,4 @@
-//! Gemini Developer API settings and migration checks.
+//! Gemini Developer API settings.
 
 use std::{collections::HashMap, fmt, time::Duration};
 
@@ -11,27 +11,9 @@ use crate::providers::vertex::{client::RESPONSE_HEADER_TIMEOUT, sanitize::redact
 const DEFAULT_BASE_URL: &str = "https://generativelanguage.googleapis.com";
 const DEFAULT_MAX_THOUGHT_BYTES: usize = 1024 * 1024;
 const MAX_THOUGHT_BYTES: usize = 8 * DEFAULT_MAX_THOUGHT_BYTES;
-const PROXY_KEY_ENV: &str = "CCP_GOOGLE_AI_API_KEY";
+const PROXY_KEY_ENV: &str = "CCP_GEMINI_API_KEY";
 const GEMINI_KEY_ENV: &str = "GEMINI_API_KEY";
-const LEGACY_SETTINGS: [(&str, &str, &str); 3] = [
-    (
-        "clientId",
-        "CCP_GOOGLE_AI_CLIENT_ID",
-        "CCP_ANTIGRAVITY_CLIENT_ID",
-    ),
-    (
-        "clientSecret",
-        "CCP_GOOGLE_AI_CLIENT_SECRET",
-        "CCP_ANTIGRAVITY_CLIENT_SECRET",
-    ),
-    (
-        "userAgent",
-        "CCP_GOOGLE_AI_USER_AGENT",
-        "CCP_ANTIGRAVITY_USER_AGENT",
-    ),
-];
-
-pub(super) const KEY_SETUP: &str = "Set CCP_GOOGLE_AI_API_KEY, GEMINI_API_KEY, or googleAi.apiKey in config.json. GOOGLE_API_KEY is not read.";
+pub(super) const KEY_SETUP: &str = "Set CCP_GEMINI_API_KEY, GEMINI_API_KEY, or gemini.apiKey in config.json. GOOGLE_API_KEY is not read.";
 
 /// A Gemini API key whose debug representation never reveals the value.
 #[derive(Clone)]
@@ -82,7 +64,7 @@ impl ApiKeySource {
         match self {
             Self::ProxyEnv => PROXY_KEY_ENV,
             Self::GeminiEnv => GEMINI_KEY_ENV,
-            Self::File => "googleAi.apiKey",
+            Self::File => "gemini.apiKey",
         }
     }
 }
@@ -121,7 +103,7 @@ pub enum UnknownPolicy {
 
 /// Effective settings, kept separate from whether a key has been supplied.
 #[non_exhaustive]
-pub struct ResolvedGoogleAiConfig {
+pub struct ResolvedGeminiConfig {
     /// The API key, if configured.
     pub api_key: Option<GeminiApiKey>,
     /// The source of the configured API key.
@@ -142,7 +124,7 @@ pub struct ResolvedGoogleAiConfig {
     pub max_thought_bytes: usize,
 }
 
-impl ResolvedGoogleAiConfig {
+impl ResolvedGeminiConfig {
     pub(super) fn display_base_url(&self) -> String {
         let url = self.base_url.as_str();
         let Some(key) = &self.api_key else {
@@ -153,7 +135,7 @@ impl ResolvedGoogleAiConfig {
     }
 }
 
-impl fmt::Debug for ResolvedGoogleAiConfig {
+impl fmt::Debug for ResolvedGeminiConfig {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let keywords = self.api_key.as_ref().map(|key| {
             let prefix = api_key_prefix(&key.0);
@@ -162,7 +144,7 @@ impl fmt::Debug for ResolvedGoogleAiConfig {
                 .map(|keyword| redact_secrets(keyword, &[&key.0, prefix]))
                 .collect::<Vec<_>>()
         });
-        f.debug_struct("ResolvedGoogleAiConfig")
+        f.debug_struct("ResolvedGeminiConfig")
             .field("api_key", &self.api_key)
             .field("api_key_source", &self.api_key_source)
             .field("base_url", &self.display_base_url())
@@ -183,12 +165,6 @@ impl fmt::Debug for ResolvedGoogleAiConfig {
 #[derive(Debug, thiserror::Error)]
 #[error("{0}")]
 pub struct ConfigError(String);
-
-fn legacy_setting(setting: &str, replacement: &str) -> ConfigError {
-    ConfigError(format!(
-        "{setting} belonged to the Google AI Ultra plan provider, now named antigravity. Use {replacement} for Antigravity. Gemini API uses an API key. {KEY_SETUP}"
-    ))
-}
 
 struct Setting {
     env: &'static str,
@@ -213,7 +189,7 @@ impl Setting {
             .transpose()
             .map_err(|reason| {
                 ConfigError(format!(
-                    "Invalid Gemini API setting googleAi.{}: {reason}",
+                    "Invalid Gemini API setting gemini.{}: {reason}",
                     self.field
                 ))
             })
@@ -221,36 +197,36 @@ impl Setting {
 }
 
 const BASE_URL: Setting = Setting {
-    env: "CCP_GOOGLE_AI_BASE_URL",
+    env: "CCP_GEMINI_BASE_URL",
     field: "baseUrl",
 };
 const API_VERSION: Setting = Setting {
-    env: "CCP_GOOGLE_AI_API_VERSION",
+    env: "CCP_GEMINI_API_VERSION",
     field: "apiVersion",
 };
 const START_TIMEOUT: Setting = Setting {
-    env: "CCP_GOOGLE_AI_START_TIMEOUT_SECS",
+    env: "CCP_GEMINI_START_TIMEOUT_SECS",
     field: "startTimeoutSecs",
 };
 const UNKNOWN_POLICY: Setting = Setting {
-    env: "CCP_GOOGLE_AI_UNKNOWN_POLICY",
+    env: "CCP_GEMINI_UNKNOWN_POLICY",
     field: "unknownPolicy",
 };
 const DROP_SCHEMA_KEYWORDS: Setting = Setting {
-    env: "CCP_GOOGLE_AI_DROP_SCHEMA_KEYWORDS",
+    env: "CCP_GEMINI_DROP_SCHEMA_KEYWORDS",
     field: "dropSchemaKeywords",
 };
 const UPSTREAM_STREAMING: Setting = Setting {
-    env: "CCP_GOOGLE_AI_UPSTREAM_STREAMING",
+    env: "CCP_GEMINI_UPSTREAM_STREAMING",
     field: "upstreamStreaming",
 };
 const THOUGHT_BYTES: Setting = Setting {
-    env: "CCP_GOOGLE_AI_MAX_THOUGHT_BYTES",
+    env: "CCP_GEMINI_MAX_THOUGHT_BYTES",
     field: "maxThoughtBytes",
 };
 
 pub(super) fn settings_env() -> HashMap<String, String> {
-    let mut env = [
+    [
         PROXY_KEY_ENV,
         GEMINI_KEY_ENV,
         BASE_URL.env,
@@ -267,13 +243,7 @@ pub(super) fn settings_env() -> HashMap<String, String> {
             .ok()
             .map(|value| (name.to_owned(), value))
     })
-    .collect::<HashMap<_, _>>();
-    for (_, name, _) in LEGACY_SETTINGS {
-        if std::env::var_os(name).is_some() {
-            env.insert(name.to_owned(), String::new());
-        }
-    }
-    env
+    .collect()
 }
 
 fn string(value: &Value) -> Result<&str, &'static str> {
@@ -317,35 +287,23 @@ fn thought_bytes(value: Option<usize>) -> Result<usize, &'static str> {
         .ok_or("must be an integer from 1 to 8388608 bytes (8 MiB)")
 }
 
-/// Resolves env overrides over the `googleAi` JSON object, with no I/O.
+/// Resolves env overrides over the `gemini` JSON object, with no I/O.
 ///
 /// # Errors
 ///
-/// Returns an error for legacy settings or invalid selected values. A missing
+/// Returns an error for invalid selected values. A missing
 /// API key is represented by `None` so local operations can still run.
-pub fn resolve_google_ai_config(
+pub fn resolve_gemini_config(
     env: &HashMap<String, String>,
     file: Option<&Value>,
-) -> Result<ResolvedGoogleAiConfig, ConfigError> {
+) -> Result<ResolvedGeminiConfig, ConfigError> {
     let empty = Map::new();
     let file = match file {
         Some(value) => value.as_object().ok_or_else(|| {
-            ConfigError("Invalid Gemini API setting googleAi: must be a JSON object".into())
+            ConfigError("Invalid Gemini API setting gemini: must be a JSON object".into())
         })?,
         None => &empty,
     };
-    for (field, name, replacement) in LEGACY_SETTINGS {
-        if env.contains_key(name) {
-            return Err(legacy_setting(name, replacement));
-        }
-        if file.contains_key(field) {
-            return Err(legacy_setting(
-                &format!("googleAi.{field}"),
-                &format!("antigravity.{field}"),
-            ));
-        }
-    }
-
     let base_url = BASE_URL.read(env, file, validate_api_base_url, |value| {
         validate_api_base_url(string(value)?)
     })?;
@@ -419,9 +377,7 @@ pub fn resolve_google_ai_config(
             .get("apiKey")
             .map(|value| {
                 value.as_str().ok_or_else(|| {
-                    ConfigError(
-                        "Invalid Gemini API setting googleAi.apiKey: must be a string".into(),
-                    )
+                    ConfigError("Invalid Gemini API setting gemini.apiKey: must be a string".into())
                 })
             })
             .transpose()?
@@ -444,7 +400,7 @@ pub fn resolve_google_ai_config(
         _ => None,
     };
 
-    Ok(ResolvedGoogleAiConfig {
+    Ok(ResolvedGeminiConfig {
         api_key,
         api_key_source,
         base_url,
@@ -466,7 +422,7 @@ fn validate_api_base_url(value: &str) -> Result<Url, &'static str> {
         )
     {
         return Err(
-            "Cloud Code PA belongs to the renamed antigravity provider; use antigravity.baseUrl or CCP_ANTIGRAVITY_BASE_URL for that provider",
+            "Cloud Code PA belongs to the antigravity provider; use antigravity.baseUrl or CCP_ANTIGRAVITY_BASE_URL for that provider",
         );
     }
     crate::config::validate_credential_url(&url)?;

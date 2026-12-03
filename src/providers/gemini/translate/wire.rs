@@ -6,7 +6,7 @@ use serde_json::{Map, Value};
 use thiserror::Error;
 
 use crate::anthropic::sse::SseEvent;
-use crate::providers::google_ai::config::UnknownPolicy;
+use crate::providers::gemini::config::UnknownPolicy;
 
 /// Whether the client preserves trailing thinking.
 pub const TAIL_THINKING_KEPT: bool = false;

@@ -28,17 +28,17 @@ fn known_model_thinking_limits_preserve_all_levels_up_to_the_ceiling() {
 #[test]
 fn validates_model_id_syntax_but_not_membership_in_the_catalog() {
     assert_eq!(
-        model_id("google-ai/gemini-9.unlisted_preview"),
+        model_id("gemini/gemini-9.unlisted_preview"),
         Ok("gemini-9.unlisted_preview")
     );
-    assert!(model_id(&format!("google-ai/{}", "a".repeat(MAX_MODEL_ID_BYTES))).is_ok());
-    assert!(model_id(&format!("google-ai/{}", "a".repeat(MAX_MODEL_ID_BYTES + 1))).is_err());
+    assert!(model_id(&format!("gemini/{}", "a".repeat(MAX_MODEL_ID_BYTES))).is_ok());
+    assert!(model_id(&format!("gemini/{}", "a".repeat(MAX_MODEL_ID_BYTES + 1))).is_err());
     for model in [
         "gemini-4-neon",
-        "google-ai/",
-        "google-ai/nested/model",
-        "google-ai/wrong model",
-        "google-ai/疑問",
+        "gemini/",
+        "gemini/nested/model",
+        "gemini/wrong model",
+        "gemini/疑問",
     ] {
         assert!(model_id(model).is_err(), "{model}");
     }
@@ -49,9 +49,9 @@ fn advertises_only_the_three_prefixed_gemini_models() {
     assert_eq!(
         advertised_models(),
         [
-            "google-ai/gemini-4-carbon",
-            "google-ai/gemini-4-hydrogen",
-            "google-ai/gemini-4-neon",
+            "gemini/gemini-4-carbon",
+            "gemini/gemini-4-hydrogen",
+            "gemini/gemini-4-neon",
         ],
     );
 }
@@ -61,7 +61,7 @@ fn unadvertised_argon_retains_its_limits() {
     assert!(
         !advertised_models()
             .iter()
-            .any(|id| id == "google-ai/gemini-4-argon")
+            .any(|id| id == "gemini/gemini-4-argon")
     );
     assert_eq!(
         clamp_thinking("gemini-4-argon", ThinkingLevel::Xhigh),

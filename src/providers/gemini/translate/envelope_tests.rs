@@ -154,8 +154,8 @@ fn encoded_signature_has_the_expected_wire_format_and_depends_on_model_and_step(
     let different_model = encode_envelope("gemini-other", &step, CAP).unwrap();
     let different_step = encode_envelope(MODEL, &different_step, CAP).unwrap();
 
-    let body = signature.strip_prefix("ccp:google-ai:v2:").unwrap();
-    assert!(is_google_ai_thought_signature(&signature));
+    let body = signature.strip_prefix("ccp:gemini:v2:").unwrap();
+    assert!(is_gemini_thought_signature(&signature));
     assert_eq!(body.bytes().filter(|&byte| byte == b'.').count(), 1);
     assert!(
         body.bytes()
@@ -175,22 +175,23 @@ fn encoded_signature_has_the_expected_wire_format_and_depends_on_model_and_step(
 fn foreign_signatures_are_not_decoded_or_subject_to_the_cap() {
     let foreign = [
         "ErUBCkYIBRgCIkA8YWZbVvLuJ5TkyQ6tOl0p3RVb6m0QZ1qA",
-        "ccp:google-ai:v1:model:opaque",
+        "ccp:gemini:v1:model:opaque",
+        "ccp:google-ai:v2:model:opaque",
         "ccp:google-ai-plan:v1:model:opaque",
         "ccp:antigravity:v1:model:opaque",
         "ccp:vertex:v1:model:opaque",
         "ccp:codex:v1:model:opaque",
         "ccp:unknown:v2:opaque",
         "",
-        "ccp:google-ai:v20:",
-        "ccp:google-ai:v2",
-        "CCP:GOOGLE-AI:V2:",
-        "ccp:google-aiish:v2:opaque",
-        " ccp:google-ai:v2:opaque",
+        "ccp:gemini:v20:",
+        "ccp:gemini:v2",
+        "CCP:GEMINI:V2:",
+        "ccp:geminiish:v2:opaque",
+        " ccp:gemini:v2:opaque",
     ];
 
     for signature in foreign {
-        assert!(!is_google_ai_thought_signature(signature), "{signature:?}");
+        assert!(!is_gemini_thought_signature(signature), "{signature:?}");
         assert!(
             decode_envelope(signature, 0).unwrap().is_none(),
             "{signature:?}"
@@ -209,7 +210,7 @@ fn assert_safe_error(error: EnvelopeError, reason: &str, hidden: &str) {
 }
 
 fn assert_rejected(signature: &str, cap: usize, reason: &str, hidden: &str) {
-    assert!(is_google_ai_thought_signature(signature));
+    assert!(is_gemini_thought_signature(signature));
     let error = decode_envelope(signature, cap).expect_err(reason);
     assert_safe_error(error, reason, hidden);
 }

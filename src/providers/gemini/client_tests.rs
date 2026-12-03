@@ -1,7 +1,7 @@
 use super::*;
 use crate::anthropic::schema::MessagesRequest;
-use crate::providers::google_ai::{
-    config::resolve_google_ai_config, translate::request::prepare_request,
+use crate::providers::gemini::{
+    config::resolve_gemini_config, translate::request::prepare_request,
 };
 
 #[test]
@@ -38,7 +38,7 @@ fn provider_does_not_access_the_retired_auth_directory() {
 #[test]
 fn outbound_key_header_is_sensitive_and_not_in_the_url() {
     const KEY: &str = "Synthetic-Local-Header-0123456789";
-    let settings = resolve_google_ai_config(
+    let settings = resolve_gemini_config(
         &Default::default(),
         Some(&json!({
             "apiKey": KEY, "baseUrl": "http://127.0.0.1:8080/synthetic-prefix/",
@@ -46,7 +46,7 @@ fn outbound_key_header_is_sensitive_and_not_in_the_url() {
     )
     .unwrap();
     let body: MessagesRequest = serde_json::from_value(json!({
-        "model": "google-ai/gemini-4-neon", "messages": [{"role":"user", "content":"synthetic"}],
+        "model": "gemini/gemini-4-neon", "messages": [{"role":"user", "content":"synthetic"}],
         "max_tokens": 64,
     }))
     .unwrap();
@@ -72,7 +72,7 @@ fn outbound_key_header_is_sensitive_and_not_in_the_url() {
 #[test]
 fn version_settings_select_the_request_endpoint() {
     let body: MessagesRequest = serde_json::from_value(json!({
-        "model": "google-ai/gemini-4-neon", "messages": [{"role":"user", "content":"synthetic"}],
+        "model": "gemini/gemini-4-neon", "messages": [{"role":"user", "content":"synthetic"}],
         "max_tokens": 64,
     }))
     .unwrap();
@@ -82,14 +82,14 @@ fn version_settings_select_the_request_endpoint() {
         (None, Some("v1"), "/synthetic-prefix/v1/interactions"),
     ] {
         let env = overrides
-            .map(|value| [("CCP_GOOGLE_AI_API_VERSION".to_owned(), value.to_owned())].into())
+            .map(|value| [("CCP_GEMINI_API_VERSION".to_owned(), value.to_owned())].into())
             .unwrap_or_default();
         let mut file =
             json!({"apiKey":"synthetic-key", "baseUrl":"http://127.0.0.1:8080/synthetic-prefix"});
         if let Some(version) = version {
             file["apiVersion"] = json!(version);
         }
-        let settings = resolve_google_ai_config(&env, Some(&file)).unwrap();
+        let settings = resolve_gemini_config(&env, Some(&file)).unwrap();
         let prepared = prepare_request(&body, &settings, "gemini-4-neon").unwrap();
         let request = outbound_request(
             &Client::new(),
@@ -104,7 +104,7 @@ fn version_settings_select_the_request_endpoint() {
 
 fn synthetic_redactor(key: &str) -> Redactor {
     let settings =
-        resolve_google_ai_config(&Default::default(), Some(&json!({"apiKey": key}))).unwrap();
+        resolve_gemini_config(&Default::default(), Some(&json!({"apiKey": key}))).unwrap();
     Redactor::new(settings.api_key.as_ref().unwrap())
 }
 
@@ -124,7 +124,7 @@ fn duplicate_wire_diagnostics_across_retries_are_logged_once_and_scrubbed() {
         .record(&log, &redactor, 1, Diagnostic::Wire(metadata.clone()))
         .unwrap();
     assert_eq!(record.level, LogLevel::Debug);
-    assert_eq!(record.event, "google_ai_unknown_metadata_key");
+    assert_eq!(record.event, "gemini_unknown_metadata_key");
     assert_eq!(
         Value::Object(record.fields),
         json!({
@@ -144,7 +144,7 @@ fn duplicate_wire_diagnostics_across_retries_are_logged_once_and_scrubbed() {
         .record(&log, &redactor, 2, Diagnostic::Wire(skipped))
         .unwrap();
     assert_eq!(record.level, LogLevel::Warn);
-    assert_eq!(record.event, "google_ai_unknown_skipped");
+    assert_eq!(record.event, "gemini_unknown_skipped");
     assert_eq!(record.fields["kind"], "event-[redacted]");
     assert_eq!(record.fields["element"], "event");
 }
@@ -173,7 +173,7 @@ fn suppression_is_once_per_attempt_but_known_diagnostics_stay_deduped() {
             )
             .unwrap();
         assert_eq!(record.level, LogLevel::Debug);
-        assert_eq!(record.event, "google_ai_diagnostics_suppressed");
+        assert_eq!(record.event, "gemini_diagnostics_suppressed");
         assert_eq!(
             Value::Object(record.fields),
             json!({
@@ -208,10 +208,10 @@ fn request_and_terminal_failure_records_contain_only_safe_fields() {
             .map(|record| record.event)
             .collect::<Vec<_>>(),
         [
-            "google_ai_foreign_thinking_dropped",
-            "google_ai_history_downgrade",
-            "google_ai_history_repair",
-            "google_ai_request_field_dropped",
+            "gemini_foreign_thinking_dropped",
+            "gemini_history_downgrade",
+            "gemini_history_repair",
+            "gemini_request_field_dropped",
         ]
     );
     assert!(
@@ -222,7 +222,7 @@ fn request_and_terminal_failure_records_contain_only_safe_fields() {
     for (attempt, kind) in [(0, "invalid_request_error"), (2, "broken")] {
         let record = log.failure(kind, attempt);
         assert_eq!(record.level, LogLevel::Warn);
-        assert_eq!(record.event, "google_ai_stream_failed");
+        assert_eq!(record.event, "gemini_stream_failed");
         assert_eq!(
             Value::Object(record.fields),
             json!({
