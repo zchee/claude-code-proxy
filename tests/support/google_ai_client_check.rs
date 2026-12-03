@@ -289,7 +289,7 @@ impl Fixture {
             trace: Arc::default(),
         });
         let app = Router::new()
-            .route("/v1/interactions", post(upstream))
+            .route("/v1beta/interactions", post(upstream))
             .route("/v1/messages", post(messages))
             .route(
                 "/v1/messages/count_tokens",

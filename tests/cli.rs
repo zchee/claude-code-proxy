@@ -2302,7 +2302,7 @@ fn gemini_auth_status_prints_key_source_but_not_the_key() -> Result<(), Box<dyn 
         serde_json::json!({
             "apiKey": file_key,
             "baseUrl": "http://127.0.0.1:8080/relay",
-            "apiVersion": "v1beta",
+            "apiVersion": "v1",
         }),
     )?;
 
@@ -2330,7 +2330,7 @@ fn gemini_auth_status_prints_key_source_but_not_the_key() -> Result<(), Box<dyn 
             "API key configured: true",
             &format!("Source: {source}"),
             "Base URL: http://127.0.0.1:8080/relay",
-            "API version: v1beta",
+            "API version: v1",
         ] {
             assert!(
                 stdout.lines().any(|actual| actual == line),

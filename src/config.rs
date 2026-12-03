@@ -2936,7 +2936,7 @@ mod tests {
         let url = "http://127.0.0.1:8000/gemini";
         std::fs::write(&path, serde_json::json!({
             "opencode": {"baseUrl": false},
-            "googleAi": {"baseUrl": url, "apiVersion": "v1beta", "apiKey": "synthetic-file-gemini-key"},
+            "googleAi": {"baseUrl": url, "apiVersion": "v1", "apiKey": "synthetic-file-gemini-key"},
         }).to_string()).unwrap();
         let env = HashMap::new();
         let loaded = load_config_from_env(&env, config.path().to_path_buf());
@@ -2946,7 +2946,7 @@ mod tests {
         let lines = config_override_summary_lines_for_env(&loaded, &env);
 
         assert_eq!(settings.base_url.as_str(), url);
-        assert_eq!(settings.api_version, ApiVersion::V1Beta);
+        assert_eq!(settings.api_version, ApiVersion::V1);
         assert!(settings.api_key.is_some());
         assert_eq!(settings.api_key_source, Some(ApiKeySource::File));
         assert!(lines.iter().any(|line| line == "googleAi.apiKey (config)"));

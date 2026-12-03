@@ -61,7 +61,7 @@ These settings configure the proxy process. Claude Code client settings such as 
   },
   "googleAi": {
     "apiKey": "YOUR_GEMINI_API_KEY",
-    "apiVersion": "v1"
+    "apiVersion": "v1beta"
   },
   "antigravity": {
     "baseUrl": "https://daily-cloudcode-pa.googleapis.com",
@@ -223,7 +223,7 @@ Credentials are not configured here. The Google library reads `GOOGLE_APPLICATIO
 | --- | --- | --- | --- |
 | `CCP_GOOGLE_AI_API_KEY`, `GEMINI_API_KEY` | `googleAi.apiKey` | unset | First non-blank source in that order, then the config key. `GOOGLE_API_KEY` is not read. |
 | `CCP_GOOGLE_AI_BASE_URL` | `googleAi.baseUrl` | `https://generativelanguage.googleapis.com` | The configured host receives the API key. See [Endpoint](/providers/google-ai/#endpoint) for URL validation. |
-| `CCP_GOOGLE_AI_API_VERSION` | `googleAi.apiVersion` | `v1` | `v1` or `v1beta`. |
+| `CCP_GOOGLE_AI_API_VERSION` | `googleAi.apiVersion` | `v1beta` | `v1` or `v1beta`. |
 | `CCP_GOOGLE_AI_START_TIMEOUT_SECS` | `googleAi.startTimeoutSecs` | `300` | Integer, 30–900 seconds. Includes retries. |
 | `CCP_GOOGLE_AI_DROP_SCHEMA_KEYWORDS` | `googleAi.dropSchemaKeywords` | empty | Comma-separated non-empty strings in the variable; an array of non-empty strings in the file. An empty or whitespace-only variable clears the list. |
 | `CCP_GOOGLE_AI_UPSTREAM_STREAMING` | `googleAi.upstreamStreaming` | `true` | Boolean in the file; `true`, `false`, `1` or `0` in the variable. |

@@ -688,7 +688,7 @@ async fn scripted_upstream_records_turns_and_paces_deltas() -> Result<()> {
     script.complete("requires_action");
     let fixture = Fixture::start(output, vec![script, reply()]).await?;
     let client = local_client()?;
-    let endpoint = format!("{}/v1/interactions", fixture.origin);
+    let endpoint = format!("{}/v1beta/interactions", fixture.origin);
     let started = Instant::now();
     let mut first = client
         .post(&endpoint)
