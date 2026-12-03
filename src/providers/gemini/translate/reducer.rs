@@ -13,7 +13,7 @@ use super::wire::{
     WireError, classify_frame,
 };
 use crate::anthropic::sse::SseEvent;
-use crate::providers::google_ai::config::UnknownPolicy;
+use crate::providers::gemini::config::UnknownPolicy;
 use crate::providers::vertex::MAX_BUFFERED_RESPONSE_BYTES;
 
 /// Client capabilities that determine whether projected thinking can round-trip.
@@ -100,7 +100,7 @@ pub enum Failure {
     #[error("Gemini disconnected before completing its response")]
     Broken,
     /// The driver reached its pre-commit deadline.
-    #[error("Gemini did not begin returning output; increase googleAi.startTimeoutSecs")]
+    #[error("Gemini did not begin returning output; increase gemini.startTimeoutSecs")]
     Deadline,
 }
 

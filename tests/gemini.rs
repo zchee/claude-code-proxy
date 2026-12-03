@@ -14,7 +14,7 @@ use claude_code_proxy::{
     Provider, RequestContext,
     anthropic::MessagesRequest,
     providers::{
-        google_ai::{GoogleAiProvider, client::Timings, translate::envelope::encode_envelope},
+        gemini::{GeminiProvider, client::Timings, translate::envelope::encode_envelope},
         grok::translate::stream::SseDecoder,
         vertex::MAX_BUFFERED_RESPONSE_BYTES,
     },
@@ -30,23 +30,23 @@ use tokio::{
 };
 use tower::ServiceExt;
 
-#[path = "support/google_ai_upstream.rs"]
+#[path = "support/gemini_upstream.rs"]
 mod upstream;
 use upstream::{Action, Reply, Upstream, frame};
 
-#[path = "support/google_ai_binary.rs"]
+#[path = "support/gemini_binary.rs"]
 mod binary;
 
 const IPV4: IpAddr = IpAddr::V4(Ipv4Addr::LOCALHOST);
 const IPV6: IpAddr = IpAddr::V6(Ipv6Addr::LOCALHOST);
-const MODEL: &str = "google-ai/gemini-4-neon";
+const MODEL: &str = "gemini/gemini-4-neon";
 const UPSTREAM_MODEL: &str = "gemini-4-neon";
 const KEY: &str = "Synthetic-gemini-key-0123456789abcdef";
-const KEY_SETTING: &str = "CCP_GOOGLE_AI_API_KEY";
-const ENVELOPE_PREFIX: &str = "ccp:google-ai:v2:";
-const TEXT_SSE: &str = include_str!("fixtures/google_ai/synthetic_text.sse");
-const THOUGHT_SSE: &str = include_str!("fixtures/google_ai/synthetic_thought_and_call.sse");
-const THOUGHT_JSON: &str = include_str!("fixtures/google_ai/synthetic_thought_and_call.json");
+const KEY_SETTING: &str = "CCP_GEMINI_API_KEY";
+const ENVELOPE_PREFIX: &str = "ccp:gemini:v2:";
+const TEXT_SSE: &str = include_str!("fixtures/gemini/synthetic_text.sse");
+const THOUGHT_SSE: &str = include_str!("fixtures/gemini/synthetic_thought_and_call.sse");
+const THOUGHT_JSON: &str = include_str!("fixtures/gemini/synthetic_thought_and_call.json");
 const TEST_TIMEOUT: Duration = Duration::from_secs(10);
 const MIB: usize = 1024 * 1024;
 
@@ -92,8 +92,8 @@ fn timings() -> Timings {
     }
 }
 
-fn provider(upstream: &Upstream) -> GoogleAiProvider {
-    GoogleAiProvider::from_settings(&key_env(), Some(&settings(upstream))).with_timings(timings())
+fn provider(upstream: &Upstream) -> GeminiProvider {
+    GeminiProvider::from_settings(&key_env(), Some(&settings(upstream))).with_timings(timings())
 }
 
 fn request(stream: bool) -> Value {
@@ -106,13 +106,13 @@ fn request_with_lookup(stream: bool) -> Value {
     body
 }
 
-async fn send(provider: &GoogleAiProvider, body: Value) -> Response {
+async fn send(provider: &GeminiProvider, body: Value) -> Response {
     let body: MessagesRequest = serde_json::from_value(body).expect("synthetic Messages request");
     let context = RequestContext {
-        req_id: "synthetic-google-ai-request".into(),
+        req_id: "synthetic-gemini-request".into(),
         session_id: None,
         session_seq: None,
-        provider: "google-ai".into(),
+        provider: "gemini".into(),
         traffic: None,
         monitor: None,
     };
@@ -216,7 +216,7 @@ fn assert_text_events(events: &[Value], model: &str) {
 async fn key_is_sent_only_in_the_header_and_requested_model_names_are_preserved() {
     let upstream = Upstream::start(IPV4, (0..3).map(|_| fixture_sse(TEXT_SSE))).await;
     let provider = provider(&upstream);
-    for model in [MODEL, "google-ai/gemini-4-neon[1m]"] {
+    for model in [MODEL, "gemini/gemini-4-neon[1m]"] {
         let mut body = request(true);
         body["model"] = json!(model);
         assert_text_events(&response_sse(send(&provider, body).await).await, model);
@@ -296,68 +296,6 @@ async fn accepts_ipv4_and_ipv6_loopback_base_urls() {
 }
 
 #[tokio::test]
-async fn rejects_each_legacy_setting_before_sending_any_request() {
-    let upstream = Upstream::start(IPV4, []).await;
-    for (field, old, new) in [
-        (
-            "clientId",
-            "CCP_GOOGLE_AI_CLIENT_ID",
-            "CCP_ANTIGRAVITY_CLIENT_ID",
-        ),
-        (
-            "clientSecret",
-            "CCP_GOOGLE_AI_CLIENT_SECRET",
-            "CCP_ANTIGRAVITY_CLIENT_SECRET",
-        ),
-        (
-            "userAgent",
-            "CCP_GOOGLE_AI_USER_AGENT",
-            "CCP_ANTIGRAVITY_USER_AGENT",
-        ),
-    ] {
-        let mut config = settings(&upstream);
-        config[field] = Value::Null;
-        let provider =
-            GoogleAiProvider::from_settings(&key_env(), Some(&config)).with_timings(timings());
-        let body = expect_error(
-            send(&provider, request(false)).await,
-            StatusCode::BAD_REQUEST,
-            "invalid_request_error",
-            &format!("googleAi.{field}"),
-        )
-        .await;
-        assert!(
-            body["error"]["message"]
-                .as_str()
-                .unwrap()
-                .contains(&format!("antigravity.{field}")),
-            "{body}"
-        );
-        assert!(upstream.arrivals().is_empty(), "old file setting {field}");
-
-        let mut env = key_env();
-        env.insert(old.into(), String::new());
-        let provider = GoogleAiProvider::from_settings(&env, Some(&settings(&upstream)))
-            .with_timings(timings());
-        let body = expect_error(
-            send(&provider, request(false)).await,
-            StatusCode::BAD_REQUEST,
-            "invalid_request_error",
-            old,
-        )
-        .await;
-        assert!(
-            body["error"]["message"].as_str().unwrap().contains(new),
-            "{body}"
-        );
-        assert!(
-            upstream.arrivals().is_empty(),
-            "old environment setting {old}"
-        );
-    }
-}
-
-#[tokio::test]
 async fn rejects_each_unsafe_base_url_before_sending_any_request() {
     let upstream = Upstream::start(IPV4, []).await;
     let base = upstream.url();
@@ -367,7 +305,7 @@ async fn rejects_each_unsafe_base_url_before_sending_any_request() {
         format!("{base}#synthetic"),
     ];
     for url in local {
-        let provider = GoogleAiProvider::from_settings(&key_env(), Some(&json!({"baseUrl":url})))
+        let provider = GeminiProvider::from_settings(&key_env(), Some(&json!({"baseUrl":url})))
             .with_timings(timings());
         expect_error(
             send(&provider, request(false)).await,
@@ -385,15 +323,15 @@ async fn rejects_each_unsafe_base_url_before_sending_any_request() {
         ("http://example.invalid", "baseUrl"),
         (
             "https://cloudcode-pa.googleapis.com",
-            "renamed antigravity provider",
+            "antigravity provider",
         ),
         (
             "https://daily-cloudcode-pa.googleapis.com",
-            "renamed antigravity provider",
+            "antigravity provider",
         ),
     ] {
         let provider =
-            GoogleAiProvider::from_settings(&HashMap::new(), Some(&json!({"baseUrl":url})))
+            GeminiProvider::from_settings(&HashMap::new(), Some(&json!({"baseUrl":url})))
                 .with_timings(timings());
         expect_error(
             send(&provider, request(false)).await,
@@ -410,47 +348,47 @@ async fn rejects_each_unsafe_base_url_before_sending_any_request() {
 async fn rejects_invalid_non_url_settings_before_sending_any_request() {
     let upstream = Upstream::start(IPV4, [fixture_sse(TEXT_SSE)]).await;
     let mut env = key_env();
-    env.insert("CCP_GOOGLE_AI_BASE_URL".into(), upstream.url());
+    env.insert("CCP_GEMINI_BASE_URL".into(), upstream.url());
     let cases = [
-        ("CCP_GOOGLE_AI_API_VERSION", "v2", "apiVersion", json!("v2")),
+        ("CCP_GEMINI_API_VERSION", "v2", "apiVersion", json!("v2")),
         (
-            "CCP_GOOGLE_AI_START_TIMEOUT_SECS",
+            "CCP_GEMINI_START_TIMEOUT_SECS",
             "29",
             "startTimeoutSecs",
             json!(29),
         ),
         (
-            "CCP_GOOGLE_AI_START_TIMEOUT_SECS",
+            "CCP_GEMINI_START_TIMEOUT_SECS",
             "901",
             "startTimeoutSecs",
             json!(901),
         ),
         (
-            "CCP_GOOGLE_AI_UNKNOWN_POLICY",
+            "CCP_GEMINI_UNKNOWN_POLICY",
             "ignore",
             "unknownPolicy",
             json!("ignore"),
         ),
         (
-            "CCP_GOOGLE_AI_MAX_THOUGHT_BYTES",
+            "CCP_GEMINI_MAX_THOUGHT_BYTES",
             "0",
             "maxThoughtBytes",
             json!(0),
         ),
         (
-            "CCP_GOOGLE_AI_MAX_THOUGHT_BYTES",
+            "CCP_GEMINI_MAX_THOUGHT_BYTES",
             "8388609",
             "maxThoughtBytes",
             json!(8 * MIB + 1),
         ),
         (
-            "CCP_GOOGLE_AI_UPSTREAM_STREAMING",
+            "CCP_GEMINI_UPSTREAM_STREAMING",
             "maybe",
             "upstreamStreaming",
             json!("true"),
         ),
         (
-            "CCP_GOOGLE_AI_DROP_SCHEMA_KEYWORDS",
+            "CCP_GEMINI_DROP_SCHEMA_KEYWORDS",
             "format,,pattern",
             "dropSchemaKeywords",
             json!(["format", "", "pattern"]),
@@ -462,9 +400,9 @@ async fn rejects_invalid_non_url_settings_before_sending_any_request() {
         let file = json!({(field): file_value});
         for (env, file, setting) in [
             (&overrides, None, name.to_owned()),
-            (&env, Some(&file), format!("googleAi.{field}")),
+            (&env, Some(&file), format!("gemini.{field}")),
         ] {
-            let provider = GoogleAiProvider::from_settings(env, file).with_timings(timings());
+            let provider = GeminiProvider::from_settings(env, file).with_timings(timings());
             expect_error(
                 send(&provider, request(false)).await,
                 StatusCode::BAD_REQUEST,
@@ -476,22 +414,22 @@ async fn rejects_invalid_non_url_settings_before_sending_any_request() {
         }
     }
 
-    let provider = GoogleAiProvider::from_settings(&env, Some(&json!(["not an object"])))
+    let provider = GeminiProvider::from_settings(&env, Some(&json!(["not an object"])))
         .with_timings(timings());
     expect_error(
         send(&provider, request(false)).await,
         StatusCode::BAD_REQUEST,
         "invalid_request_error",
-        "googleAi: must be a JSON object",
+        "gemini: must be a JSON object",
     )
     .await;
-    assert!(upstream.arrivals().is_empty(), "non-object googleAi");
+    assert!(upstream.arrivals().is_empty(), "non-object gemini");
 }
 
 #[tokio::test]
 async fn missing_key_is_rejected_before_sending_any_request() {
     let upstream = Upstream::start(IPV4, []).await;
-    let provider = GoogleAiProvider::from_settings(&HashMap::new(), Some(&settings(&upstream)))
+    let provider = GeminiProvider::from_settings(&HashMap::new(), Some(&settings(&upstream)))
         .with_timings(timings());
     expect_error(
         send(&provider, request(false)).await,
@@ -943,8 +881,7 @@ async fn valid_json_sse_frame_over_the_cap_fails_as_overflow() {
     let upstream = Upstream::start(IPV4, [at_cap, over_cap]).await;
     let mut config = settings(&upstream);
     config["maxThoughtBytes"] = json!(cap);
-    let provider =
-        GoogleAiProvider::from_settings(&key_env(), Some(&config)).with_timings(timings());
+    let provider = GeminiProvider::from_settings(&key_env(), Some(&config)).with_timings(timings());
     let events = response_sse(send(&provider, request(true)).await).await;
     assert_eq!(events.last().unwrap()["type"], "message_stop");
     assert!(events.iter().any(|event| event["delta"]["text"] == text));
@@ -970,8 +907,7 @@ async fn oversized_sse_fails_before_json_parse_or_end_of_frame() {
     let upstream = Upstream::start(IPV4, [invalid_json, unterminated]).await;
     let mut config = settings(&upstream);
     config["maxThoughtBytes"] = json!(cap);
-    let provider =
-        GoogleAiProvider::from_settings(&key_env(), Some(&config)).with_timings(timings());
+    let provider = GeminiProvider::from_settings(&key_env(), Some(&config)).with_timings(timings());
 
     for scenario in ["invalid JSON", "unterminated frame on an open connection"] {
         let response = async {
@@ -1011,8 +947,7 @@ async fn recovery_body_over_the_buffer_limit_fails_before_eof() {
     .await;
     let mut config = settings(&upstream);
     config["upstreamStreaming"] = json!(false);
-    let provider =
-        GoogleAiProvider::from_settings(&key_env(), Some(&config)).with_timings(timings());
+    let provider = GeminiProvider::from_settings(&key_env(), Some(&config)).with_timings(timings());
     expect_error(
         send(&provider, request(true)).await,
         StatusCode::BAD_GATEWAY,
@@ -1023,7 +958,7 @@ async fn recovery_body_over_the_buffer_limit_fails_before_eof() {
     assert_eq!(upstream.arrivals().len(), 1);
 }
 
-fn app(provider: GoogleAiProvider) -> axum::Router {
+fn app(provider: GeminiProvider) -> axum::Router {
     let provider: Arc<dyn Provider> = Arc::new(provider);
     let registry =
         Registry::from_providers(claude_code_proxy::config::alias_provider(), [provider]);
@@ -1058,7 +993,7 @@ async fn no_downstream_status_line_before_first_step_or_complete_recovery_body()
         let mut config = settings(&upstream);
         config["upstreamStreaming"] = json!(!recovery);
         let provider =
-            GoogleAiProvider::from_settings(&key_env(), Some(&config)).with_timings(Timings {
+            GeminiProvider::from_settings(&key_env(), Some(&config)).with_timings(Timings {
                 ping_interval: Duration::from_millis(15),
                 ..timings()
             });
@@ -1131,7 +1066,7 @@ async fn ping_is_written_after_commit_and_upstream_idle_timeout_terminates_the_s
 }
 
 #[tokio::test]
-async fn server_rejects_a_google_ai_request_one_byte_over_64_mib() {
+async fn server_rejects_a_gemini_request_one_byte_over_64_mib() {
     const LIMIT_PLUS_ONE: usize = 64 * MIB + 1;
     let upstream = Upstream::start(IPV4, []).await;
     let mut body = request(false);
@@ -1231,8 +1166,7 @@ async fn recovery_interaction_json_and_sse_produce_the_same_thought_and_tool_blo
 
     let mut config = settings(&upstream);
     config["upstreamStreaming"] = json!(false);
-    let recovery =
-        GoogleAiProvider::from_settings(&key_env(), Some(&config)).with_timings(timings());
+    let recovery = GeminiProvider::from_settings(&key_env(), Some(&config)).with_timings(timings());
     let buffered = response_json(
         send(&recovery, request_with_lookup(false)).await,
         StatusCode::OK,
@@ -1267,8 +1201,7 @@ async fn thought_envelopes_enforce_default_and_maximum_caps() {
     .await;
     let mut config = settings(&upstream);
     config["upstreamStreaming"] = json!(false);
-    let default =
-        GoogleAiProvider::from_settings(&key_env(), Some(&config)).with_timings(timings());
+    let default = GeminiProvider::from_settings(&key_env(), Some(&config)).with_timings(timings());
     expect_error(
         send(&default, request_with_lookup(false)).await,
         StatusCode::BAD_GATEWAY,
@@ -1278,8 +1211,7 @@ async fn thought_envelopes_enforce_default_and_maximum_caps() {
     .await;
 
     config["maxThoughtBytes"] = json!(8 * MIB);
-    let maximum =
-        GoogleAiProvider::from_settings(&key_env(), Some(&config)).with_timings(timings());
+    let maximum = GeminiProvider::from_settings(&key_env(), Some(&config)).with_timings(timings());
     let events = response_sse(send(&maximum, request_with_lookup(true)).await).await;
     let blocks = streamed_content(&events);
     let signature = blocks[0]["signature"].as_str().unwrap();
@@ -1287,8 +1219,7 @@ async fn thought_envelopes_enforce_default_and_maximum_caps() {
     assert_eq!(events.last().unwrap()["type"], "message_stop");
 
     config["maxThoughtBytes"] = json!(8 * MIB + 1);
-    let invalid =
-        GoogleAiProvider::from_settings(&key_env(), Some(&config)).with_timings(timings());
+    let invalid = GeminiProvider::from_settings(&key_env(), Some(&config)).with_timings(timings());
     expect_error(
         send(&invalid, request(false)).await,
         StatusCode::BAD_REQUEST,

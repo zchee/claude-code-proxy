@@ -11,7 +11,7 @@ use serde_json::{Map, Value, map::Entry};
 use sha2::{Digest as _, Sha256};
 
 /// The exact prefix of Gemini Developer API thought envelopes.
-pub const ENVELOPE_PREFIX: &str = "ccp:google-ai:v2:";
+pub const ENVELOPE_PREFIX: &str = "ccp:gemini:v2:";
 
 const VERSION: u8 = 2;
 const CHECKSUM_BYTES: usize = 16;
@@ -105,7 +105,7 @@ impl EnvelopeError {
 }
 
 /// Returns whether `signature` has our exact prefix, even if its body is invalid.
-pub fn is_google_ai_thought_signature(signature: &str) -> bool {
+pub fn is_gemini_thought_signature(signature: &str) -> bool {
     signature.starts_with(ENVELOPE_PREFIX)
 }
 

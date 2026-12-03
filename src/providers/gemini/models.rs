@@ -3,7 +3,7 @@
 use crate::providers::vertex::translate::request::MAX_OUTPUT_TOKENS;
 
 /// Routes Gemini Developer API models without changing bare Gemini IDs.
-pub const MODEL_PREFIX: &str = "google-ai/";
+pub const MODEL_PREFIX: &str = "gemini/";
 
 // Every model in this table supports low, medium and high. The table records the upper bound.
 const MODEL_LIMITS: [(&str, ThinkingLevel, u32); 4] = [
@@ -74,9 +74,9 @@ const MAX_MODEL_ID_BYTES: usize = 256;
 pub(super) fn model_id(normalized: &str) -> Result<&str, &'static str> {
     let id = normalized
         .strip_prefix(MODEL_PREFIX)
-        .ok_or("Gemini API model names must start with google-ai/")?;
+        .ok_or("Gemini API model names must start with gemini/")?;
     if id.is_empty() {
-        return Err("Missing Gemini model ID after google-ai/");
+        return Err("Missing Gemini model ID after gemini/");
     }
     if id.len() > MAX_MODEL_ID_BYTES
         || !id
@@ -84,7 +84,7 @@ pub(super) fn model_id(normalized: &str) -> Result<&str, &'static str> {
             .all(|byte| byte.is_ascii_alphanumeric() || b"._-".contains(&byte))
     {
         return Err(
-            "Invalid Gemini model ID after google-ai/: use letters, digits, '.', '_', and '-', at most 256 characters",
+            "Invalid Gemini model ID after gemini/: use letters, digits, '.', '_', and '-', at most 256 characters",
         );
     }
     Ok(id)

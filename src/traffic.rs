@@ -25,11 +25,12 @@ pub const MAX_STREAM_CAPTURE_EVENT_BYTES: usize = 8 * 1024 * 1024;
 pub const MAX_STREAM_CAPTURE_EVENTS: usize = 1_024;
 pub const MAX_STREAM_CAPTURE_FRAME_BYTES: usize = 64 * 1024;
 
-/// The Gemini API provider uses `ccp:google-ai:` today, and earlier builds of
-/// Antigravity also used it. `ccp:google-ai-plan:` is historical only.
+/// The Gemini API provider uses `ccp:gemini:` today. Earlier builds of it and of
+/// Antigravity used `ccp:google-ai:`; `ccp:google-ai-plan:` is historical only.
 /// Captures redact even malformed signatures because client histories can retain
-/// them. The final colon excludes lookalikes such as `ccp:google-aiish:`.
-const GOOGLE_AI_CAPTURE_SIGNATURE_PREFIXES: [&str; 2] = ["ccp:google-ai:", "ccp:google-ai-plan:"];
+/// them. The final colon excludes lookalikes such as `ccp:geminiish:`.
+const GEMINI_CAPTURE_SIGNATURE_PREFIXES: [&str; 3] =
+    ["ccp:gemini:", "ccp:google-ai:", "ccp:google-ai-plan:"];
 
 #[derive(Debug)]
 pub struct TrafficCaptureOptions {
@@ -400,7 +401,7 @@ fn redact_traffic_with_depth(value: &Value, depth: u16) -> Value {
                             || is_muse_reasoning_signature(signature)
                             || is_vertex_thought_signature(signature)
                             || is_antigravity_thought_signature(signature)
-                            || GOOGLE_AI_CAPTURE_SIGNATURE_PREFIXES
+                            || GEMINI_CAPTURE_SIGNATURE_PREFIXES
                                 .iter()
                                 .any(|prefix| signature.starts_with(prefix))
                     })
@@ -408,7 +409,7 @@ fn redact_traffic_with_depth(value: &Value, depth: u16) -> Value {
                     // Codex and Muse carry opaque conversation handles in
                     // Anthropic thinking signatures. Vertex and Antigravity
                     // carry Gemini signatures, and the Gemini API provider
-                    // carries whole thought steps. Redact Google AI thought
+                    // carries whole thought steps. Redact its thought
                     // envelopes from both current and historical builds without
                     // attempting to decode them. Foreign signatures (such as
                     // real Anthropic signatures) are preserved.
@@ -1276,7 +1277,7 @@ mod tests {
 
     #[test]
     fn redact_traffic_strips_envelopes_issued_under_the_earlier_provider_names() {
-        // The exact current prefix is enough even when the v2 body is malformed.
+        // The Gemini API provider's earlier prefix is enough even when the v2 body is malformed.
         let malformed_v2 = "ccp:google-ai:v2:gemini-4-neon:b3BhcXVlLXN0YXRl";
         let value = serde_json::json!({
             "messages": [{"role": "assistant", "content": [
@@ -1345,17 +1346,18 @@ mod tests {
         assert!(captured.contains("signature_delta"), "{captured}");
     }
 
-    fn google_ai_capture_request() -> (Value, Value) {
-        use crate::providers::google_ai::translate::envelope::encode_envelope;
+    fn gemini_capture_request() -> (Value, Value) {
+        use crate::providers::gemini::translate::envelope::encode_envelope;
 
         let step = serde_json::json!({"type": "thought", "signature": "synthetic-thought"});
         let signature = encode_envelope("gemini-test", &step, 1024).unwrap();
-        let malformed = "ccp:google-ai:v2:malformed";
+        let malformed = "ccp:gemini:v2:malformed";
         let request = serde_json::json!({"messages": [{"role": "assistant", "content": [
             {"type": "thinking", "thinking": "kept", "signature": signature},
             {"type": "thinking", "thinking": "kept", "signature": malformed},
             {"type": "thinking", "thinking": "kept", "signature": LEGACY_PLAN_ENVELOPE},
-            {"type": "thinking", "thinking": "kept", "signature": "ccp:google-aiish:v1:not-ours"}
+            {"type": "thinking", "thinking": "kept", "signature": "ccp:google-aiish:v1:not-ours"},
+            {"type": "thinking", "thinking": "kept", "signature": "ccp:geminiish:v2:not-ours"}
         ]}]});
         let mut expected = request.clone();
         for (index, original) in [signature.as_str(), malformed, LEGACY_PLAN_ENVELOPE]
@@ -1369,8 +1371,8 @@ mod tests {
     }
 
     #[test]
-    fn redact_traffic_hides_google_ai_envelopes_but_keeps_lookalikes() {
-        let (request, expected) = google_ai_capture_request();
+    fn redact_traffic_hides_gemini_envelopes_but_keeps_lookalikes() {
+        let (request, expected) = gemini_capture_request();
 
         let actual = redact_traffic(&request);
 
@@ -1378,8 +1380,8 @@ mod tests {
     }
 
     #[test]
-    fn written_capture_hides_google_ai_envelopes_but_keeps_lookalikes() {
-        let (request, expected) = google_ai_capture_request();
+    fn written_capture_hides_gemini_envelopes_but_keeps_lookalikes() {
+        let (request, expected) = gemini_capture_request();
         let temp = tempfile::TempDir::new().unwrap();
         let capture = test_capture(temp.path().join("traffic"));
 
