@@ -117,6 +117,8 @@ fn prepare_with_policy(
         policy,
         result_turns: index_results(req),
         calls: HashMap::new(),
+        awaiting: HashSet::new(),
+        held_system: Vec::new(),
         steps: Vec::new(),
         diagnostics: RequestDiagnostics::default(),
     };
@@ -124,9 +126,13 @@ fn prepare_with_policy(
         match message.role.as_str() {
             "assistant" => history.assistant(turn, &message.content)?,
             "user" => history.user(&message.content)?,
+            "system" | "developer" => history.system(&message.content),
             _ => return Err(RequestError::InvalidRequest("Unsupported message role")),
         }
     }
+    // Every awaited result is replayed above, so nothing is held here; text is still sent if
+    // that ever stops being true.
+    history.release_system();
 
     let mut declarations =
         read_function_declarations(req, PROVIDER).map_err(|_| invalid_tool_declarations(req))?;
@@ -541,6 +547,14 @@ struct History<'a> {
     policy: MissingThoughtPolicy,
     result_turns: HashMap<&'a str, usize>,
     calls: HashMap<String, HistoricalCall>,
+    /// Ids of replayed function calls whose result comes in a later message, with no user text
+    /// or media sent since the call.
+    ///
+    /// System text is held while this is not empty: Google's stateless example puts each
+    /// result directly after the model's steps, and nothing documents a step in between.
+    awaiting: HashSet<&'a str>,
+    /// Text of `system` and `developer` messages not yet sent.
+    held_system: Vec<Value>,
     steps: Vec<Value>,
     diagnostics: RequestDiagnostics,
 }
@@ -597,11 +611,13 @@ impl History<'_> {
                     "[Tool call {name}: {}]",
                     self.steps[index]["arguments"]
                 ));
-            } else if !self
+            } else if let Some((awaited, _)) = self
                 .result_turns
-                .get(id.as_str())
-                .is_some_and(|result_turn| *result_turn > turn)
+                .get_key_value(id.as_str())
+                .filter(|(_, result_turn)| **result_turn > turn)
             {
+                self.awaiting.insert(*awaited);
+            } else {
                 self.diagnostics.missing_tool_results += 1;
                 self.steps.push(function_result(
                     &id,
@@ -649,6 +665,32 @@ impl History<'_> {
         Ok(true)
     }
 
+    /// Replays the text of a `system` or `developer` message as user input at its position or,
+    /// while replayed function calls still wait for results in a later message, after the last
+    /// of those results or before the next user text or media, whichever comes first.
+    ///
+    /// Interactions input has no system step, and `system_instruction` is one string ahead of
+    /// the whole history: moving the text there would lose where it was said and change the
+    /// start of the prompt each time a later message of this kind arrives.
+    fn system(&mut self, content: &Value) {
+        let texts = normalize_content(content, Value::Object(Map::new()))
+            .into_iter()
+            .filter_map(|block| match block {
+                ContentBlock::Text { text } if !text.is_empty() => Some(text_part(text)),
+                _ => None,
+            });
+        self.held_system.extend(texts);
+        if self.awaiting.is_empty() {
+            self.release_system();
+        }
+    }
+
+    /// Emits the held system text, if any, as one `user_input` step.
+    fn release_system(&mut self) {
+        let mut parts = std::mem::take(&mut self.held_system);
+        self.flush_user(&mut parts);
+    }
+
     fn user(&mut self, content: &Value) -> Result<(), RequestError> {
         let mut parts = Vec::new();
         if let Some(blocks) = content.as_array() {
@@ -668,7 +710,7 @@ impl History<'_> {
                 self.user_block(block, &mut parts)?;
             }
         }
-        self.flush_user(&mut parts);
+        self.flush_user_content(&mut parts);
         Ok(())
     }
 
@@ -692,7 +734,7 @@ impl History<'_> {
                 content,
                 is_error,
             } => {
-                self.flush_user(parts);
+                self.flush_user_content(parts);
                 self.tool_result(&tool_use_id, &content, is_error.unwrap_or(false))?;
             }
             _ => {}
@@ -729,6 +771,9 @@ impl History<'_> {
                 Value::Array(parts),
                 is_error,
             ));
+            if self.awaiting.remove(id) && self.awaiting.is_empty() {
+                self.release_system();
+            }
             return Ok(());
         }
         if call.is_none() {
@@ -743,6 +788,18 @@ impl History<'_> {
         self.steps
             .push(json!({"type": "user_input", "content": [text_part(text)]}));
         Ok(())
+    }
+
+    /// Emits the text and media of a user message, after any held system text.
+    ///
+    /// Such content already separates the calls from their results, so holding system text
+    /// any longer would only move it past what the user said next.
+    fn flush_user_content(&mut self, parts: &mut Vec<Value>) {
+        if !parts.is_empty() {
+            self.awaiting.clear();
+            self.release_system();
+        }
+        self.flush_user(parts);
     }
 
     fn flush_user(&mut self, parts: &mut Vec<Value>) {
