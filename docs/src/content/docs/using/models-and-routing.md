@@ -15,7 +15,7 @@ The model ID in each request selects its provider. One proxy listener can serve 
 | `muse-spark-1.3`, `muse-spark-1.2`, `muse-wonder-1.0`, `muse-wonder-full-1.0`, `muse-ember-1.0` | Muse |
 | Non-conflicting registered OpenCode Go IDs and every `opencode-go/<model-id>` | OpenCode Go |
 | `gemini-4-argon`, `gemini-4-carbon`, `gemini-4-hydrogen`, `gemini-4-neon`, `gemini-3.8-flash`, `gemini-3.7-flash`, `gemini-3.5-flash`, `gemini-3.5-flash-lite`, `gemini-3.1-flash-lite`, `gemini-3.1-pro-preview`, `gemini-3-flash-preview`, the `-fast` forms of the four Gemini 4 IDs, and every `vertex/<model-id>` or `vertex/<publisher>/<model-id>` | Vertex AI |
-| `google-ai/<model-id>`, including valid unlisted IDs | [Gemini API](/providers/google-ai/) |
+| `gemini/<model-id>`, including valid unlisted IDs | [Gemini API](/providers/gemini/) |
 | Every `antigravity/<model-id>`; listed: `gemini-4-hydrogen`, `gemini-4-neon`, `gemini-4-carbon`, `gemini-pro-orchestrator-carbon`, `gemini-pro-orchestrator-neon` | Google AI Ultra plan |
 | `cursor`, Cursor legacy aliases, `cursor:<id>`, `cursor-plan:<id>`, `cursor-ask:<id>` | Cursor Agent |
 | Every `lmstudio/<model key>`, listed from the running LM Studio server | LM Studio |
@@ -23,7 +23,7 @@ The model ID in each request selects its provider. One proxy listener can serve 
 
 `muse-spark-1.3-contributor` and `muse-spark-1.2-contributor` are OpenCode Go models and route to OpenCode Go, not to Muse.
 
-Use `google-ai/<model-id>` to send a model to the Gemini API; a registered bare `gemini-4-*` ID still goes to Vertex AI.
+Use `gemini/<model-id>` to send a model to the Gemini API; a registered bare `gemini-4-*` ID still goes to Vertex AI.
 
 Every name that starts with `vertex/` routes to Vertex AI, and the Vertex AI provider decides the model family from the rest of the name:
 

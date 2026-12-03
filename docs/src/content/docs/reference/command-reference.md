@@ -71,7 +71,7 @@ claude-code-proxy <provider> auth <action>
 | `grok` | Browser PKCE | Device code | Expiry and storage | Delete proxy credential |
 | `muse` | Device code | Device code | User, subscription, tier, usage windows, login age | Delete proxy credential only |
 | `vertex` | Prints the gcloud command | Prints the gcloud command | Credential source and type, project, location, endpoint, location overrides, quota project, whether a token was obtained | Prints the gcloud command; deletes nothing |
-| `google-ai` | Prints API key setup; exits 2 | Same instructions; exits 2 | If settings resolve: key configured and source (if set), base URL, API version. Invalid settings print only the validation message. Exits 2 if no key or invalid settings. | Prints API key setup; deletes nothing; exits 1 |
+| `gemini` | Prints API key setup; exits 2 | Same instructions; exits 2 | If settings resolve: key configured and source (if set), base URL, API version. Invalid settings print only the validation message. Exits 2 if no key or invalid settings. | Prints API key setup; deletes nothing; exits 1 |
 | `antigravity` | Browser sign-in with a loopback redirect, or a pasted final URL | Same browser sign-in | Storage, OAuth client (built-in or configured), access-token expiry | Delete proxy credential |
 | `cursor` | Browser polling flow | Unsupported | Source, claims, expiry | Delete proxy credential |
 

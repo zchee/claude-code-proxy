@@ -59,7 +59,7 @@ These settings configure the proxy process. Claude Code client settings such as 
       "mistralai": "us-central1"
     }
   },
-  "googleAi": {
+  "gemini": {
     "apiKey": "YOUR_GEMINI_API_KEY",
     "apiVersion": "v1beta"
   },
@@ -221,16 +221,16 @@ Credentials are not configured here. The Google library reads `GOOGLE_APPLICATIO
 
 | Variable | Config key | Default | Notes |
 | --- | --- | --- | --- |
-| `CCP_GOOGLE_AI_API_KEY`, `GEMINI_API_KEY` | `googleAi.apiKey` | unset | First non-blank source in that order, then the config key. `GOOGLE_API_KEY` is not read. |
-| `CCP_GOOGLE_AI_BASE_URL` | `googleAi.baseUrl` | `https://generativelanguage.googleapis.com` | The configured host receives the API key. See [Endpoint](/providers/google-ai/#endpoint) for URL validation. |
-| `CCP_GOOGLE_AI_API_VERSION` | `googleAi.apiVersion` | `v1beta` | `v1` or `v1beta`. |
-| `CCP_GOOGLE_AI_START_TIMEOUT_SECS` | `googleAi.startTimeoutSecs` | `300` | Integer, 30–900 seconds. Includes retries. |
-| `CCP_GOOGLE_AI_DROP_SCHEMA_KEYWORDS` | `googleAi.dropSchemaKeywords` | empty | Comma-separated non-empty strings in the variable; an array of non-empty strings in the file. An empty or whitespace-only variable clears the list. |
-| `CCP_GOOGLE_AI_UPSTREAM_STREAMING` | `googleAi.upstreamStreaming` | `true` | Boolean in the file; `true`, `false`, `1` or `0` in the variable. |
-| `CCP_GOOGLE_AI_MAX_THOUGHT_BYTES` | `googleAi.maxThoughtBytes` | `1048576` (1 MiB) | Integer, 1–8,388,608 bytes. |
-| `CCP_GOOGLE_AI_UNKNOWN_POLICY` | `googleAi.unknownPolicy` | `fail` | `fail` or `skip`. |
+| `CCP_GEMINI_API_KEY`, `GEMINI_API_KEY` | `gemini.apiKey` | unset | First non-blank source in that order, then the config key. `GOOGLE_API_KEY` is not read. |
+| `CCP_GEMINI_BASE_URL` | `gemini.baseUrl` | `https://generativelanguage.googleapis.com` | The configured host receives the API key. See [Endpoint](/providers/gemini/#endpoint) for URL validation. |
+| `CCP_GEMINI_API_VERSION` | `gemini.apiVersion` | `v1beta` | `v1` or `v1beta`. |
+| `CCP_GEMINI_START_TIMEOUT_SECS` | `gemini.startTimeoutSecs` | `300` | Integer, 30–900 seconds. Includes retries. |
+| `CCP_GEMINI_DROP_SCHEMA_KEYWORDS` | `gemini.dropSchemaKeywords` | empty | Comma-separated non-empty strings in the variable; an array of non-empty strings in the file. An empty or whitespace-only variable clears the list. |
+| `CCP_GEMINI_UPSTREAM_STREAMING` | `gemini.upstreamStreaming` | `true` | Boolean in the file; `true`, `false`, `1` or `0` in the variable. |
+| `CCP_GEMINI_MAX_THOUGHT_BYTES` | `gemini.maxThoughtBytes` | `1048576` (1 MiB) | Integer, 1–8,388,608 bytes. |
+| `CCP_GEMINI_UNKNOWN_POLICY` | `gemini.unknownPolicy` | `fail` | `fail` or `skip`. |
 
-Environment settings override file settings individually. Except for the key and the schema keyword list behavior above, an empty override is invalid. The server reads settings at startup, and `google-ai auth status` reads them again when invoked. See [Gemini API](/providers/google-ai/) for migration and recovery details.
+Environment settings override file settings individually. Except for the key and the schema keyword list behavior above, an empty override is invalid. The server reads settings at startup, and `gemini auth status` reads them again when invoked. See [Gemini API](/providers/gemini/) for [names from earlier builds](/providers/gemini/#names-from-earlier-builds) and [recovery settings](/providers/gemini/#recovery-settings).
 
 ## Google AI Ultra plan
 
