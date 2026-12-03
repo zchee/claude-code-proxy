@@ -536,7 +536,9 @@ impl Classifier {
             "interaction.created" => self.created(map, out),
             "interaction.completed" => self.terminal(take(&mut map, "interaction")?, out),
             "interaction.status_update" => {
-                text(&map, "interaction_id")?;
+                // `interaction_id` is allowed above but, like `continuation_token`, never read,
+                // so it is not validated: an interaction sent with `store: false` has no ID and
+                // Google then omits the field although its OpenAPI schema lists it as required.
                 self.usage(out, map.remove("usage"), true)?;
                 status(text(&map, "status")?).map(Event::Status)
             }
