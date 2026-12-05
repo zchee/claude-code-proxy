@@ -701,6 +701,7 @@ fn provider_cell(value: Option<&str>) -> Cell<'static> {
         "vertex" => Color::Rgb(120, 200, 150),
         "gemini" => Color::Rgb(230, 153, 205),
         "antigravity" => Color::Rgb(110, 160, 240),
+        "ollama" => Color::Rgb(205, 215, 225),
         "-" => DIM,
         _ => DIM_WHITE,
     };

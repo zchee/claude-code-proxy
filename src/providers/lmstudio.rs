@@ -347,7 +347,7 @@ impl Provider for LmStudioProvider {
 }
 
 /// Whether `origin` names this machine, whose disk `lms ls` describes.
-fn is_loopback_origin(origin: &str) -> bool {
+pub(crate) fn is_loopback_origin(origin: &str) -> bool {
     match url::Url::parse(origin)
         .ok()
         .as_ref()

@@ -131,6 +131,10 @@ impl Registry {
         if let Some(lmstudio) = crate::providers::lmstudio::LmStudioProvider::configured() {
             handlers.insert(lmstudio.name().into(), Arc::new(lmstudio));
         }
+        // Listed live from Ollama Cloud, so it has no entry in `models`.
+        if let Some(ollama) = crate::providers::ollama::OllamaProvider::configured() {
+            handlers.insert(ollama.name().into(), Arc::new(ollama));
+        }
 
         Self {
             alias_provider,
@@ -200,7 +204,8 @@ impl Registry {
 
     /// Re-reads every live catalog and returns, per provider, why one could
     /// not be read or what to know about the models it listed. A provider
-    /// that failed lists no models until it is read again.
+    /// that failed lists no models until it is read again, unless it keeps
+    /// the list it read earlier and reports the failure as a caveat.
     pub async fn refresh_live_catalogs(&self) -> BTreeMap<String, CatalogNote> {
         let mut notes = BTreeMap::new();
         for (name, handler) in &self.handlers {
@@ -268,6 +273,11 @@ impl Registry {
         // first request and answers for one it does not have.
         if normalized.starts_with(crate::providers::lmstudio::MODEL_PREFIX) {
             return self.handlers.get("lmstudio").cloned();
+        }
+        // Any `ollama/` name, listed or not: Ollama Cloud answers 404 for a
+        // model it does not serve, and the provider explains that answer.
+        if normalized.starts_with(crate::providers::ollama::MODEL_PREFIX) {
+            return self.handlers.get("ollama").cloned();
         }
 
         for (name, models) in &self.models {
@@ -801,6 +811,102 @@ mod tests {
                 .iter()
                 .any(|name| name == "vertex")
         );
+    }
+
+    /// A provider that only names itself and lists fixed models, standing
+    /// in for one whose routing a test compares.
+    struct NamedModels {
+        name: &'static str,
+        models: Vec<String>,
+    }
+
+    #[async_trait]
+    impl Provider for NamedModels {
+        fn name(&self) -> &'static str {
+            self.name
+        }
+
+        fn supported_models(&self) -> Vec<String> {
+            self.models.clone()
+        }
+
+        fn cli(&self) -> &'static dyn CliHandlers {
+            &CODEX_CLI
+        }
+
+        async fn handle_messages(&self, _body: MessagesRequest, ctx: RequestContext) -> Response {
+            placeholder_provider_response("messages", &ctx.provider)
+        }
+
+        async fn handle_count_tokens(
+            &self,
+            _body: MessagesRequest,
+            ctx: RequestContext,
+        ) -> Response {
+            placeholder_provider_response("count_tokens", &ctx.provider)
+        }
+    }
+
+    #[test]
+    fn ollama_names_route_to_ollama_listed_or_not_and_other_names_keep_their_owner() {
+        let others = || -> Vec<Arc<dyn Provider>> {
+            vec![
+                Arc::new(NamedModels {
+                    name: "kimi",
+                    models: KIMI_MODELS
+                        .iter()
+                        .map(|model| (*model).to_string())
+                        .collect(),
+                }),
+                Arc::new(NamedModels {
+                    name: "opencode",
+                    models: crate::providers::opencode::advertised_models(),
+                }),
+            ]
+        };
+        // Without a key the provider sends nothing anywhere.
+        let ollama = crate::providers::ollama::OllamaProvider::from_settings(
+            &std::collections::HashMap::new(),
+            None,
+        )
+        .expect("on by default");
+        let without = Registry::from_providers(AliasProvider::Codex, others());
+        let with = Registry::from_providers(
+            AliasProvider::Codex,
+            others()
+                .into_iter()
+                .chain([Arc::new(ollama) as Arc<dyn Provider>]),
+        );
+        let owner = |registry: &Registry, model: &str| {
+            registry
+                .provider_for_model(model, None)
+                .map(|provider| provider.name())
+        };
+        for model in [
+            "ollama/glm-5.3-flash",
+            "ollama/glm-5.3-flash[1m]",
+            "ollama/gemma4:31b",
+            "ollama/gemma4:31b[1m]",
+            "ollama/a-model-no-list-names",
+        ] {
+            assert_eq!(owner(&with, model), Some("ollama"), "{model}");
+            assert_eq!(owner(&without, model), None, "{model}");
+        }
+        for (model, expected) in [
+            // OpenCode Go serves this name; Ollama Cloud must not take it.
+            ("glm-5.3-flash", Some("opencode")),
+            ("gemma4:31b", None),
+            ("kimi-k3", Some("kimi")),
+            ("kimi-k2.6", Some("kimi")),
+            ("kimi-k2.7-code", Some("opencode")),
+        ] {
+            assert_eq!(owner(&without, model), expected, "{model}");
+            assert_eq!(owner(&with, model), expected, "{model}");
+        }
+        // A live catalog that was never read lists nothing, under its name.
+        assert_eq!(with.grouped_models().get("ollama"), Some(&Vec::new()));
+        assert!(with.unknown_model_message().contains("ollama: "));
+        assert!(!without.unknown_model_message().contains("ollama"));
     }
 
     #[test]

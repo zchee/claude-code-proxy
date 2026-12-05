@@ -29,7 +29,7 @@ fn version_aliases_print_expected_version() -> Result<(), Box<dyn std::error::Er
 #[test]
 fn models_prints_all_providers() -> Result<(), Box<dyn std::error::Error>> {
     let mut cmd = Command::cargo_bin("claude-code-proxy")?;
-    cmd.arg("models");
+    cmd.arg("models").env("CCP_OLLAMA_ENABLED", "0");
     let out = String::from_utf8(cmd.output()?.stdout)?;
     assert!(out.contains("codex:"));
     assert!(out.contains("kimi:"));
@@ -37,7 +37,8 @@ fn models_prints_all_providers() -> Result<(), Box<dyn std::error::Error>> {
     assert!(out.contains("cursor:"));
 
     let mut cmd = Command::cargo_bin("claude-code-proxy")?;
-    cmd.args(["models", "--full"]);
+    cmd.args(["models", "--full"])
+        .env("CCP_OLLAMA_ENABLED", "0");
     cmd.output()?;
     Ok(())
 }
@@ -105,7 +106,8 @@ fn provider_logout_without_auth_is_success() -> Result<(), Box<dyn std::error::E
 #[test]
 fn models_output_is_stable_order() -> Result<(), Box<dyn std::error::Error>> {
     let mut cmd = Command::cargo_bin("claude-code-proxy")?;
-    cmd.args(["models", "--full"]);
+    cmd.args(["models", "--full"])
+        .env("CCP_OLLAMA_ENABLED", "0");
     let output = cmd.output()?;
     let out = String::from_utf8(output.stdout)?;
     let codex_pos = out.find("codex:").unwrap_or(0);
@@ -203,6 +205,7 @@ fn plain_service_exits_on_second_signal(signal: &str) -> Result<(), Box<dyn std:
     let port = TcpListener::bind("127.0.0.1:0")?.local_addr()?.port();
     let child = std::process::Command::new(env!("CARGO_BIN_EXE_claude-code-proxy"))
         .args(["serve", "--no-monitor", "--port", &port.to_string()])
+        .env("CCP_OLLAMA_ENABLED", "0")
         .env("CCP_CONFIG_DIR", config.path())
         .env("CCP_KIMI_BASE_URL", upstream_url)
         .env("NO_PROXY", "127.0.0.1,localhost")
@@ -336,6 +339,7 @@ fn muse_requests(fixture: &MuseFixture) -> usize {
 fn models_lists_muse_after_grok_with_its_five_models() -> Result<(), Box<dyn std::error::Error>> {
     let output = Command::cargo_bin("claude-code-proxy")?
         .args(["models"])
+        .env("CCP_OLLAMA_ENABLED", "0")
         .output()?;
     let out = String::from_utf8(output.stdout)?;
     let position = |label: &str| {
@@ -508,6 +512,7 @@ fn muse_server_synthetic_unsafe_settings_fail_the_request_with_their_name()
         let port = TcpListener::bind("127.0.0.1:0")?.local_addr()?.port();
         let child = std::process::Command::new(env!("CARGO_BIN_EXE_claude-code-proxy"))
             .args(["serve", "--no-monitor", "--port", &port.to_string()])
+            .env("CCP_OLLAMA_ENABLED", "0")
             .env("CCP_CONFIG_DIR", config.path())
             .env("HOME", config.path())
             .env("USERPROFILE", config.path())
@@ -693,6 +698,7 @@ fn muse_server_synthetic_hostile_upstream_failures_leak_nothing_into_logs_or_cap
     let port = TcpListener::bind("127.0.0.1:0")?.local_addr()?.port();
     let child = std::process::Command::new(env!("CARGO_BIN_EXE_claude-code-proxy"))
         .args(["serve", "--no-monitor", "--port", &port.to_string()])
+        .env("CCP_OLLAMA_ENABLED", "0")
         .env("CCP_CONFIG_DIR", config.path())
         .env("HOME", config.path())
         .env("USERPROFILE", config.path())
@@ -963,6 +969,7 @@ fn vertex_server(
 ) -> Result<ChildGuard, Box<dyn std::error::Error>> {
     let mut command = std::process::Command::new(env!("CARGO_BIN_EXE_claude-code-proxy"));
     command.args(["serve", "--no-monitor", "--port", &port.to_string()]);
+    command.env("CCP_OLLAMA_ENABLED", "0");
     for name in VERTEX_REAL_ENV {
         command.env_remove(name);
     }
@@ -1136,6 +1143,7 @@ fn models_lists_vertex_after_opencode_with_its_served_models()
 -> Result<(), Box<dyn std::error::Error>> {
     let output = Command::cargo_bin("claude-code-proxy")?
         .args(["models"])
+        .env("CCP_OLLAMA_ENABLED", "0")
         .output()?;
     let out = String::from_utf8(output.stdout)?;
     let position = |label: &str| {
@@ -1205,6 +1213,7 @@ fn models_lists_the_managed_open_models_under_vertex_with_their_publishers()
 -> Result<(), Box<dyn std::error::Error>> {
     let output = Command::cargo_bin("claude-code-proxy")?
         .args(["models"])
+        .env("CCP_OLLAMA_ENABLED", "0")
         .output()?;
     let out = String::from_utf8(output.stdout)?;
     let vertex = out
@@ -1440,6 +1449,7 @@ fn vertex_server_synthetic_echoed_secrets_leak_nothing_into_logs_or_captures()
     let port = TcpListener::bind("127.0.0.1:0")?.local_addr()?.port();
     let mut command = std::process::Command::new(env!("CARGO_BIN_EXE_claude-code-proxy"));
     command.args(["serve", "--no-monitor", "--port", &port.to_string()]);
+    command.env("CCP_OLLAMA_ENABLED", "0");
     for name in VERTEX_REAL_ENV {
         command.env_remove(name);
     }
@@ -1566,6 +1576,7 @@ fn models_lists_every_vertex_name_of_every_served_family() -> Result<(), Box<dyn
 {
     let output = Command::cargo_bin("claude-code-proxy")?
         .args(["models"])
+        .env("CCP_OLLAMA_ENABLED", "0")
         .output()?;
     let out = String::from_utf8(output.stdout)?;
     let vertex = out
@@ -2112,6 +2123,7 @@ fn models_lists_the_configured_vertex_endpoints_synthetic() -> Result<(), Box<dy
         let output = Command::cargo_bin("claude-code-proxy")?
             .env("CCP_CONFIG_DIR", config_dir)
             .args(["models"])
+            .env("CCP_OLLAMA_ENABLED", "0")
             .output()?;
         let out = String::from_utf8(output.stdout)?;
         Ok(out
@@ -2173,6 +2185,7 @@ fn plan_command(home: &TempDir, args: &[&str]) -> Command {
         .env("CCP_CONFIG_DIR", home.path().join("config"))
         .env("CCP_ANTIGRAVITY_CLIENT_ID", PLAN_CLIENT_ID)
         .env("CCP_ANTIGRAVITY_CLIENT_SECRET", PLAN_CLIENT_SECRET)
+        .env("CCP_OLLAMA_ENABLED", "0")
         .timeout(std::time::Duration::from_secs(60));
     cmd
 }
@@ -2249,7 +2262,8 @@ fn gemini_process(home: &TempDir, args: &[&str]) -> std::process::Command {
         .env("XDG_STATE_HOME", home.path().join("state"))
         .env("CCP_CONFIG_DIR", home.path().join("config"))
         .env("CCP_BIND_ADDRESS", "127.0.0.1")
-        .env("CCP_LMSTUDIO_ENABLED", "0");
+        .env("CCP_LMSTUDIO_ENABLED", "0")
+        .env("CCP_OLLAMA_ENABLED", "0");
     command
 }
 
@@ -2743,6 +2757,7 @@ fn antigravity_server_failed_streams_are_logged_without_upstream_prose_or_the_to
     }
     let child = command
         .args(["serve", "--no-monitor", "--port", &port.to_string()])
+        .env("CCP_OLLAMA_ENABLED", "0")
         .env("HOME", home.path())
         .env("USERPROFILE", home.path())
         .env("XDG_STATE_HOME", home.path().join("state"))

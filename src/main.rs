@@ -93,6 +93,11 @@ enum Commands {
         #[command(subcommand)]
         command: ProviderGroup,
     },
+    /// Show the Ollama Cloud API key settings
+    Ollama {
+        #[command(subcommand)]
+        command: ProviderGroup,
+    },
 }
 
 #[derive(Debug, Subcommand)]
@@ -222,6 +227,15 @@ fn main() -> Result<()> {
         Commands::Vertex { command } => run_provider_cli("vertex", command),
         Commands::Gemini { command } => run_provider_cli("gemini", command),
         Commands::Antigravity { command } => run_provider_cli("antigravity", command),
+        Commands::Ollama { command } => {
+            // A provider that is turned off is not registered, so it would
+            // be reported as unknown; say why instead.
+            if claude_code_proxy::providers::ollama::load_settings().is_none() {
+                println!("{}", claude_code_proxy::providers::ollama::DISABLED_MESSAGE);
+                std::process::exit(2);
+            }
+            run_provider_cli("ollama", command)
+        }
     }
 }
 
@@ -372,6 +386,7 @@ fn print_models(registry: &Registry, full: bool, catalog_notes: &BTreeMap<String
         "vertex",
         "gemini",
         "antigravity",
+        "ollama",
         "cursor",
         "local",
         "lmstudio",
