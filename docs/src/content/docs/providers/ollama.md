@@ -42,7 +42,7 @@ Token counting still works, because it never calls Ollama.
 
 ### An exported `OLLAMA_API_KEY` is used
 
-If you export `OLLAMA_API_KEY` for other tools, the proxy finds it too and uses it as the Ollama Cloud key. `claude-code-proxy models` and `GET /v1/models` then read `https://ollama.com/api/tags` with that key, within the cache described under [Models](#models), and `claude-code-proxy serve` without the monitor screen reads it once when it starts. The startup summary lists the key's source as `ollama.apiKey (Ollama env)`. To keep the proxy away from Ollama Cloud, set `CCP_OLLAMA_ENABLED=0` or `"ollama": {"enabled": false}` in `config.json`.
+If you export `OLLAMA_API_KEY` for other tools, the proxy finds it too and uses it as the Ollama Cloud key. `claude-code-proxy models` and `GET /v1/models` then read `https://ollama.com/api/tags` with that key, within the cache described under [Models](#models), and `claude-code-proxy serve` without the monitor screen reads it once when it starts. `claude-code-proxy ollama auth status` names the setting that supplies the key, here `Source: OLLAMA_API_KEY`, without contacting Ollama. To keep the proxy away from Ollama Cloud, set `CCP_OLLAMA_ENABLED=0` or `"ollama": {"enabled": false}` in `config.json`.
 
 ## Models
 
