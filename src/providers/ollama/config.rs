@@ -15,6 +15,10 @@ const BASE_URL_ENV: &str = "CCP_OLLAMA_BASE_URL";
 const PROXY_KEY_ENV: &str = "CCP_OLLAMA_API_KEY";
 const OLLAMA_KEY_ENV: &str = "OLLAMA_API_KEY";
 
+/// The environment variables [`resolve_ollama_config`] reads from its copy
+/// of the environment.
+pub const SETTINGS_ENV: [&str; 4] = [ENABLED_ENV, PROXY_KEY_ENV, OLLAMA_KEY_ENV, BASE_URL_ENV];
+
 /// Where the API key in use came from.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ApiKeySource {
