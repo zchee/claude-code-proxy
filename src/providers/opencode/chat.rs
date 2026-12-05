@@ -99,6 +99,18 @@ pub enum TerminalPolicy {
     /// completion the upstream sends (see
     /// [`super::responses::stream_body_with`]).
     Strict,
+    /// The Messages pass-through takes the response as final at
+    /// `message_stop` and inspects nothing after it: the rest of the chunk
+    /// that carried it reaches the client as received, and no later chunk
+    /// is read. That chunk is still decoded whole before its events are
+    /// read, so a frame in it that is not UTF-8 or passes the frame size
+    /// limit still fails the stream. When the stream fails after a chunk
+    /// that ended inside a frame, the `error` event is preceded by a line
+    /// break and an empty line that end that frame, so a client's SSE
+    /// parser reads the `error` event as an event of its own. The Chat
+    /// Completions and Responses translators treat this value as
+    /// [`Self::OpenCodeGo`].
+    FinalAtMessageStop,
 }
 
 /// How a translator receives the upstream response.
@@ -136,12 +148,14 @@ impl ReceivePolicy {
     }
 }
 
-/// [`StreamWiring`] for a strict stream whose traffic capture must not keep
-/// given secrets anywhere, in any field.
+/// [`StreamWiring`] for a stream whose traffic capture must not keep given
+/// secrets anywhere, in any field.
 #[derive(Clone)]
 pub struct RedactedWiring {
-    /// Labels and receive policy. `redact` is applied only when the
-    /// receive policy is [`TerminalPolicy::Strict`].
+    /// Labels and receive policy. The Messages pass-through and the Chat
+    /// Completions translator apply `redact` under every terminal policy;
+    /// the Responses translator covers every capture file only under
+    /// [`TerminalPolicy::Strict`].
     pub wiring: StreamWiring,
     /// Applied to every string of every event a traffic capture records,
     /// upstream and downstream, after [`ReceivePolicy::sanitize`]. It is
@@ -237,8 +251,13 @@ pub(super) struct ReceiveContext {
     /// The terminal frame ended at the CR of a CRLF that was the last byte
     /// of its chunk, so the LF may still arrive as the next byte.
     terminal_lf_pending: bool,
-    /// [`RedactedWiring::redact`], for a strict stream that has one.
+    /// [`RedactedWiring::redact`], for a stream that has one.
     redact: Option<Sanitizer>,
+    /// The last chunk passed to the client ended inside a frame that had
+    /// not ended. Kept under [`TerminalPolicy::FinalAtMessageStop`] only,
+    /// and noted when the chunk is released: the decoder has also read
+    /// the chunk a stream fails at, which the client never gets.
+    pub(super) released_inside_frame: bool,
 }
 
 impl ReceiveContext {
@@ -250,6 +269,7 @@ impl ReceiveContext {
             frames: FrameScanner::default(),
             terminal_lf_pending: false,
             redact: None,
+            released_inside_frame: false,
         }
     }
 
@@ -261,45 +281,50 @@ impl ReceiveContext {
         }
     }
 
-    /// Whether captures go through a redactor: a strict stream that has
-    /// one.
+    /// Whether captures go through a redactor: one was supplied, whatever
+    /// the terminal policy.
     pub(super) fn redacts(&self) -> bool {
-        self.is_strict() && self.redact.is_some()
+        self.redact.is_some()
     }
 
     /// An upstream event as a traffic capture records it:
     /// [`ReceivePolicy::sanitize`] on its `message` strings, then, for a
-    /// strict stream with a redactor, the redactor on every string.
+    /// stream with a redactor, the redactor on every string.
     pub(super) fn captured_upstream<'a>(&self, value: &'a Value) -> Cow<'a, Value> {
         let value = self.wiring.receive.upstream_value(value);
         match self.redact.as_ref() {
-            Some(redact) if self.redacts() => Cow::Owned(redact_every_string(&value, &**redact)),
-            _ => value,
+            Some(redact) => Cow::Owned(redact_every_string(&value, &**redact)),
+            None => value,
         }
     }
 
     /// The SSE event name of an upstream frame, or of a frame passed
     /// through to the client, as a traffic capture records it: unchanged,
-    /// or, for a strict stream with a redactor, through the redactor.
+    /// or, for a stream with a redactor, through the redactor.
     pub(super) fn captured_event_name<'a>(&self, name: Option<&'a str>) -> Option<Cow<'a, str>> {
         match (name, self.redact.as_ref()) {
-            (Some(name), Some(redact)) if self.redacts() => Some(Cow::Owned(redact(name))),
+            (Some(name), Some(redact)) => Some(Cow::Owned(redact(name))),
             (name, _) => name.map(Cow::Borrowed),
         }
     }
 
     /// A downstream event as a traffic capture records it: unchanged, or,
-    /// for a strict stream with a redactor, with the redactor on every
-    /// string.
+    /// for a stream with a redactor, with the redactor on every string.
     pub(super) fn captured_downstream(&self, value: Value) -> Value {
         match self.redact.as_ref() {
-            Some(redact) if self.redacts() => redact_every_string(&value, &**redact),
-            _ => value,
+            Some(redact) => redact_every_string(&value, &**redact),
+            None => value,
         }
     }
 
     pub(super) fn is_strict(&self) -> bool {
         self.wiring.receive.is_strict()
+    }
+
+    /// Whether the Messages pass-through takes `message_stop` as final and
+    /// inspects nothing after it ([`TerminalPolicy::FinalAtMessageStop`]).
+    pub(super) fn is_final_at_message_stop(&self) -> bool {
+        self.wiring.receive.terminal == TerminalPolicy::FinalAtMessageStop
     }
 
     pub(super) fn labels(&self) -> &StreamLabels {
@@ -1959,7 +1984,7 @@ where
     wired_body(stream)
 }
 
-/// [`stream_body_with`] for a strict stream whose traffic capture applies
+/// [`stream_body_with`] for a stream whose traffic capture applies
 /// [`RedactedWiring::redact`] to every string of every event it records.
 pub fn stream_body_redacted<S, E>(
     upstream: S,
@@ -3699,47 +3724,76 @@ mod tests {
     }
 
     #[test]
-    fn synthetic_redactor_reaches_object_keys_and_event_names_of_a_strict_stream_only() {
+    fn synthetic_redactor_reaches_object_keys_and_event_names_under_every_terminal_policy() {
         let value: Value = serde_json::from_str(&format!(
             "{{\"{SYNTHETIC_SECRET}\":{{\"items\":[{{\"key {SYNTHETIC_SECRET}\":\"value {SYNTHETIC_SECRET}\"}}]}},\"kept\":1}}"
         ))
         .unwrap();
         let redact = |text: &str| text.replace(SYNTHETIC_SECRET, "[gone]");
-        assert_eq!(
-            redact_every_string(&value, &redact),
-            json!({"[gone]":{"items":[{"key [gone]":"value [gone]"}]},"kept":1})
-        );
+        let redacted = json!({"[gone]":{"items":[{"key [gone]":"value [gone]"}]},"kept":1});
+        assert_eq!(redact_every_string(&value, &redact), redacted);
 
         let name = format!("event {SYNTHETIC_SECRET}");
-        let strict = ReceiveContext::redacted(synthetic_redactor());
-        assert_eq!(
-            strict.captured_event_name(Some(&name)).as_deref(),
-            Some("event [gone]")
-        );
-        assert_eq!(strict.captured_event_name(None), None);
-        assert_eq!(
-            strict.captured_upstream(&value).into_owned(),
-            json!({"[gone]":{"items":[{"key [gone]":"value [gone]"}]},"kept":1})
-        );
+        for terminal in [
+            TerminalPolicy::Strict,
+            TerminalPolicy::OpenCodeGo,
+            TerminalPolicy::FinalAtMessageStop,
+        ] {
+            let wiring = StreamWiring {
+                labels: SYNTHETIC_LABELS,
+                receive: ReceivePolicy {
+                    terminal,
+                    sanitize: None,
+                },
+            };
 
-        // Without the strict policy the redactor is never applied, and the
-        // name is borrowed as it was.
-        let default_policy = ReceiveContext::redacted(RedactedWiring {
-            wiring: StreamWiring::default(),
-            redact: synthetic_redactor().redact,
-        });
-        for context in [default_policy, ReceiveContext::default()] {
+            // A supplied redactor is applied whatever the terminal policy.
+            let with_redactor = ReceiveContext::redacted(RedactedWiring {
+                wiring: wiring.clone(),
+                redact: synthetic_redactor().redact,
+            });
+            assert!(with_redactor.redacts(), "{terminal:?}");
+            assert_eq!(
+                with_redactor.captured_event_name(Some(&name)).as_deref(),
+                Some("event [gone]"),
+                "{terminal:?}"
+            );
+            assert_eq!(
+                with_redactor.captured_event_name(None),
+                None,
+                "{terminal:?}"
+            );
+            assert_eq!(
+                with_redactor.captured_upstream(&value).into_owned(),
+                redacted,
+                "{terminal:?}"
+            );
+            assert_eq!(
+                with_redactor.captured_downstream(value.clone()),
+                redacted,
+                "{terminal:?}"
+            );
+
+            // Without a redactor nothing is applied, and the name and the
+            // value are borrowed as they were.
+            let without_redactor = ReceiveContext::new(wiring);
+            assert!(!without_redactor.redacts(), "{terminal:?}");
             assert!(
                 matches!(
-                    context.captured_event_name(Some(&name)),
+                    without_redactor.captured_event_name(Some(&name)),
                     Some(Cow::Borrowed(kept)) if kept == name
                 ),
-                "{name}"
+                "{terminal:?}: {name}"
             );
-            assert!(matches!(
-                context.captured_upstream(&value),
-                Cow::Borrowed(_)
-            ));
+            assert!(
+                matches!(without_redactor.captured_upstream(&value), Cow::Borrowed(_)),
+                "{terminal:?}"
+            );
+            assert_eq!(
+                without_redactor.captured_downstream(value.clone()),
+                value,
+                "{terminal:?}"
+            );
         }
     }
 
