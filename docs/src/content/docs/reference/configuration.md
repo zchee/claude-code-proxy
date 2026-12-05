@@ -195,6 +195,26 @@ The three URL settings must use `https` (plain `http` only for a loopback host) 
 
 The model list is read from the server on every listing. While a server on a loopback address is stopped, the list comes from `lms ls`, found on `PATH` or in `~/.lmstudio/bin`. `claude-code-proxy models` reads these settings each time it runs; the proxy server reads them at startup. See [LM Studio](/providers/lmstudio/).
 
+## Ollama Cloud
+
+| Environment | Config key | Default | Purpose |
+| --- | --- | --- | --- |
+| `CCP_OLLAMA_ENABLED` | `ollama.enabled` | `true` | `0`, `false`, `no`, or `off` turns the provider off; `1`, `true`, `yes`, or `on` turns it on. Other values of the variable are ignored. In the file the value is a boolean. |
+| `CCP_OLLAMA_API_KEY`, then `OLLAMA_API_KEY` | `ollama.apiKey` | unset | Ollama API key, sent as `Authorization: Bearer`. |
+| `CCP_OLLAMA_BASE_URL` | `ollama.baseUrl` | `https://ollama.com` | Ollama Cloud: a scheme, a host, and an optional port, `https` unless the host is a loopback address. |
+
+```json
+{
+  "ollama": {
+    "enabled": true,
+    "apiKey": "YOUR_OLLAMA_API_KEY",
+    "baseUrl": "https://ollama.com"
+  }
+}
+```
+
+Each setting is taken from the environment, then from `config.json`, then the default. A value of only whitespace counts as not set, and the key is taken from the first of `CCP_OLLAMA_API_KEY`, `OLLAMA_API_KEY` and `ollama.apiKey` that is set. The provider is on by default. `OLLAMA_API_KEY` is the variable Ollama's own tools read, so exporting it for them also gives this provider a key, and the proxy then reads Ollama's model list with it; set `CCP_OLLAMA_ENABLED=0` to prevent that. `OLLAMA_HOST` is not read. A non-empty invalid value, such as a base URL with a path, is an error that names the setting, not a fallback to the default. The startup summary lists `ollama.enabled` and `ollama.baseUrl` when an environment variable decides them, and the source of the key the provider uses, such as `ollama.apiKey (Ollama env)`; it never shows a value. `claude-code-proxy models` and `ollama auth status` read these settings each time they run; the proxy server reads them at startup. See [Ollama Cloud](/providers/ollama/#configuration).
+
 ## Vertex AI
 
 | Environment | Config key | Default | Purpose |

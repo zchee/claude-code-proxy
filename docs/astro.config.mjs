@@ -52,6 +52,7 @@ export default defineConfig({
             { label: 'Vertex AI', slug: 'providers/vertex' },
             { label: 'Gemini API', slug: 'providers/gemini' },
             { label: 'Google AI Ultra plan', slug: 'providers/antigravity' },
+            { label: 'Ollama Cloud', slug: 'providers/ollama' },
             { label: 'Cursor Agent', slug: 'providers/cursor-agent' },
             { label: 'LM Studio', slug: 'providers/lmstudio' },
           ],
