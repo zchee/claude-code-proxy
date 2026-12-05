@@ -17,6 +17,7 @@ The model ID in each request selects its provider. One proxy listener can serve 
 | `gemini-4-argon`, `gemini-4-carbon`, `gemini-4-hydrogen`, `gemini-4-neon`, `gemini-3.8-flash`, `gemini-3.7-flash`, `gemini-3.5-flash`, `gemini-3.5-flash-lite`, `gemini-3.1-flash-lite`, `gemini-3.1-pro-preview`, `gemini-3-flash-preview`, the `-fast` forms of the four Gemini 4 IDs, and every `vertex/<model-id>` or `vertex/<publisher>/<model-id>` | Vertex AI |
 | `gemini/<model-id>`, including valid unlisted IDs | [Gemini API](/providers/gemini/) |
 | Every `antigravity/<model-id>`; listed: `gemini-4-hydrogen`, `gemini-4-neon`, `gemini-4-carbon`, `gemini-pro-orchestrator-carbon`, `gemini-pro-orchestrator-neon` | Google AI Ultra plan |
+| Every `ollama/<name>`, listed or not; the list is read live from Ollama Cloud | [Ollama Cloud](/providers/ollama/) |
 | `cursor`, Cursor legacy aliases, `cursor:<id>`, `cursor-plan:<id>`, `cursor-ask:<id>` | Cursor Agent |
 | Every `lmstudio/<model key>`, listed from the running LM Studio server | LM Studio |
 | Anthropic-style aliases such as `haiku`, `sonnet`, `opus`, `fable`, and registered `claude-*` aliases | The `aliasProvider`, Codex by default |

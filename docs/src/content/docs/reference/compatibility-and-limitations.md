@@ -96,6 +96,20 @@ claude-code-proxy targets Claude Code's practical Anthropic API usage rather tha
 - Among the managed open models, only gpt-oss takes Claude Code's effort as a level, and only GLM and Gemma take a thinking switch: their thinking setting, or without one, whether an effort is set. gpt-oss refuses a forced tool choice with HTTP 400.
 - Requests are not retried and there is no model fallback.
 
+## Ollama Cloud
+
+Statements about Ollama's behaviour in this section were measured on 2026-12-05 with Claude Code 2.1.337 and the model this proxy names `ollama/glm-5.3-flash`, by sending requests straight to Ollama Cloud.
+
+- Requests are passed through to Ollama's Anthropic-compatible Messages API with the same top-level fields and message contents, apart from the model name, `max_tokens`, which is set to 32000 when it is missing, `null` or 0, and `stream`, which is sent as `false` when it is missing. A key on a message object other than `role` and `content` is not forwarded; Claude Code 2.1.337 sends none. The `anthropic-beta` header and the request's query string are not sent.
+- Ollama documents `tool_choice`, `metadata`, prompt caching (`cache_control`), PDF documents, URL images, citations, and token counting as unsupported, and `budget_tokens` as not enforced. Ollama accepted requests carrying `tool_choice`, `metadata`, or `cache_control` with HTTP 200, which shows only that these fields are not rejected; PDF documents, URL images, and citations were not tried. The proxy forwards these fields unchanged; it does not emulate missing features.
+- Hosted web search is not available: Ollama accepted the `web_search_20250305` tool definition without offering it to the model, and the proxy does not map Claude Code's web search to Ollama's own search API.
+- Ollama returns thinking blocks without a signature and ignores signatures in history. After switching a conversation to another provider, that provider receives unsigned thinking blocks; Vertex AI's Claude route and the Gemini API provider drop them, so after a switch to either of them the reasoning from Ollama turns is not carried over.
+- An `error` event from Ollama before `message_stop`, a stream that ends without `message_stop`, and a stream that stops sending data for 300 seconds all end with an `error` event carrying the fixed message `Ollama Cloud Messages stream is invalid`. An upstream `error` event is replaced by it, unless the upstream event arrived split across chunks, in which case its first part has already reached Claude Code. The upstream message is kept in the traffic capture. Events after `message_stop` are neither inspected nor captured, and later chunks are not read. The chunk that carries `message_stop` is still decoded as a whole, so an event after `message_stop` in that chunk that is not valid UTF-8, or a frame there larger than 1 MiB, still fails the stream.
+- `/v1/messages/count_tokens` is a local estimate. The monitor's input token count is approximate: for a stream it keeps the larger of Ollama's estimate in `message_start` and the final count in `message_delta` when the two arrive in separate network chunks, and the final count when they arrive in the same chunk. When Ollama served part of the prompt from its own cache, the final count leaves those tokens out, so the monitor shows the estimate, which includes them, unless the two events arrived in the same chunk.
+- `/v1/chat/completions` and `/v1/responses` do not serve `ollama/` models, even with `CCP_CODEX_RESPONSES_API=1`.
+
+See [Ollama Cloud](/providers/ollama/#limits).
+
 ## Cursor Agent
 
 - An installed Cursor Agent JavaScript bundle supplies protobuf classes.

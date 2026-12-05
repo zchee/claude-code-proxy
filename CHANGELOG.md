@@ -5,6 +5,18 @@ description: Release notes for claude-code-proxy.
 
 ## Unreleased
 
+- Use an Ollama API key to run Claude Code on Ollama Cloud models as
+  `ollama/<name>`, such as `ollama/glm-5.3-flash` or `ollama/gemma4:31b`.
+  Requests go to Ollama's Anthropic-compatible `/v1/messages` without
+  translation, and `claude-code-proxy models` lists the current models from
+  Ollama. The key comes from `CCP_OLLAMA_API_KEY`, `OLLAMA_API_KEY`, or
+  `ollama.apiKey` in `config.json`. The provider is on by default but sends
+  nothing to Ollama until a key is set. Because it reads `OLLAMA_API_KEY`, a
+  key exported for other tools is enough for the proxy to read Ollama's model
+  list; `CCP_OLLAMA_ENABLED=0` turns the provider off. Check the settings
+  with `claude-code-proxy ollama auth status`. See
+  [Ollama Cloud](https://claude-code-proxy.raine.dev/providers/ollama/).
+
 - Use a Gemini API key to run Claude Code through Google's Interactions API.
   The proxy lists `gemini/gemini-4-carbon`, `gemini/gemini-4-hydrogen`,
   and `gemini/gemini-4-neon`. `gemini/gemini-4-argon` is not listed but
