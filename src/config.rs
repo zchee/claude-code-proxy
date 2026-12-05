@@ -201,6 +201,13 @@ pub(crate) fn gemini_file_config(config_dir: &Path) -> Option<serde_json::Value>
     file.as_object_mut()?.remove("gemini")
 }
 
+/// Loads the Ollama Cloud block independently of typed sibling settings.
+pub(crate) fn ollama_file_config(config_dir: &Path) -> Option<serde_json::Value> {
+    let raw = fs::read_to_string(config_dir.join("config.json")).ok()?;
+    let mut file: serde_json::Value = serde_json::from_str(&raw).ok()?;
+    file.as_object_mut()?.remove("ollama")
+}
+
 pub fn load_config() -> LoadedConfig {
     let env = paths::DirResolverEnv::default();
     let config_dir = paths::resolve_config_dir(&env);
@@ -315,6 +322,9 @@ fn config_override_summary_lines_for_env(
     env: &HashMap<String, String>,
 ) -> Vec<String> {
     use crate::providers::gemini::config::{ApiKeySource, resolve_gemini_config};
+    use crate::providers::ollama::config::{
+        ApiKeySource as OllamaKeySource, resolve_ollama_config,
+    };
 
     let file = read_file_config(&cfg.config_dir);
     // Listed from the resolved sources so the summary cannot disagree with
@@ -322,6 +332,8 @@ fn config_override_summary_lines_for_env(
     let vertex = resolve_vertex_config(env, &cfg.config_dir);
     let gemini_file = gemini_file_config(&cfg.config_dir);
     let gemini = resolve_gemini_config(env, gemini_file.as_ref());
+    let ollama_file = ollama_file_config(&cfg.config_dir);
+    let ollama = resolve_ollama_config(env, ollama_file.as_ref());
     let vertex_endpoints = resolve_vertex_endpoints(&cfg.config_dir);
     let vertex_settings = [
         ("vertex.project", vertex.project_setting.as_ref()),
@@ -413,6 +425,36 @@ fn config_override_summary_lines_for_env(
         out.push("lmstudio.apiKey (env)".to_string());
     } else if env.contains_key("LM_API_TOKEN") {
         out.push("lmstudio.apiKey (LM Studio env)".to_string());
+    }
+    // Listed only when the variable decides: an unrecognised flag or a
+    // blank base URL falls through to config.json.
+    if env.get("CCP_OLLAMA_ENABLED").is_some_and(|raw| {
+        matches!(
+            raw.trim().to_ascii_lowercase().as_str(),
+            "1" | "true" | "yes" | "on" | "0" | "false" | "no" | "off"
+        )
+    }) {
+        out.push("ollama.enabled (env)".to_string());
+    }
+    if env
+        .get("CCP_OLLAMA_BASE_URL")
+        .is_some_and(|raw| !raw.trim().is_empty())
+    {
+        out.push("ollama.baseUrl (env)".to_string());
+    }
+    // From the resolved key, so a blank variable that falls through is not
+    // listed and a turned-off provider lists no key.
+    if let Some(Ok(settings)) = &ollama
+        && let Some(key) = &settings.api_key
+    {
+        out.push(
+            match key.source() {
+                OllamaKeySource::ProxyEnv => "ollama.apiKey (env)",
+                OllamaKeySource::OllamaEnv => "ollama.apiKey (Ollama env)",
+                OllamaKeySource::File => "ollama.apiKey (config)",
+            }
+            .to_string(),
+        );
     }
     if let Ok(gemini) = gemini {
         if let Some(source) = gemini.api_key_source {
@@ -2980,6 +3022,85 @@ mod tests {
                 .filter(|line| line.starts_with("gemini."))
                 .collect();
             assert_eq!(lines, [expected, "gemini.baseUrl (env)"]);
+        }
+    }
+
+    #[test]
+    fn ollama_startup_summary_names_only_the_sources_of_its_settings() {
+        let config = tempfile::TempDir::new().unwrap();
+        let file_key = "synthetic-file-ollama-key";
+        let ollama_key = "synthetic-ollama-env-key";
+        let proxy_key = "synthetic-proxy-env-key";
+        let base_url = "http://127.0.0.1:9000";
+        let ollama_lines = |env: &HashMap<String, String>| {
+            let loaded = load_config_from_env(env, config.path().to_path_buf());
+            let lines = config_override_summary_lines_for_env(&loaded, env);
+            for line in &lines {
+                for value in [file_key, ollama_key, proxy_key, base_url, "127.0.0.1"] {
+                    assert!(!line.contains(value), "{line}");
+                }
+            }
+            lines
+                .into_iter()
+                .filter(|line| line.starts_with("ollama"))
+                .collect::<Vec<_>>()
+        };
+
+        // Nothing configured: no line at all.
+        let mut env = HashMap::new();
+        assert!(ollama_lines(&env).is_empty());
+
+        std::fs::write(
+            config.path().join("config.json"),
+            serde_json::json!({"ollama": {"apiKey": file_key, "baseUrl": base_url}}).to_string(),
+        )
+        .unwrap();
+        assert_eq!(ollama_lines(&env), ["ollama.apiKey (config)"]);
+        // A blank variable falls through to the next source.
+        env.insert("CCP_OLLAMA_API_KEY".into(), "  ".into());
+        assert_eq!(ollama_lines(&env), ["ollama.apiKey (config)"]);
+        env.insert("OLLAMA_API_KEY".into(), ollama_key.into());
+        assert_eq!(ollama_lines(&env), ["ollama.apiKey (Ollama env)"]);
+        env.insert("CCP_OLLAMA_API_KEY".into(), proxy_key.into());
+        assert_eq!(ollama_lines(&env), ["ollama.apiKey (env)"]);
+        env.insert("CCP_OLLAMA_BASE_URL".into(), base_url.into());
+        env.insert("CCP_OLLAMA_ENABLED".into(), "1".into());
+        assert_eq!(
+            ollama_lines(&env),
+            [
+                "ollama.enabled (env)",
+                "ollama.baseUrl (env)",
+                "ollama.apiKey (env)"
+            ]
+        );
+
+        // Turned off, the provider uses no key, so none is listed.
+        env.insert("CCP_OLLAMA_ENABLED".into(), "0".into());
+        assert_eq!(
+            ollama_lines(&env),
+            ["ollama.enabled (env)", "ollama.baseUrl (env)"]
+        );
+
+        // A flag that is not one of the recognised spellings and a blank
+        // base URL decide nothing: config.json does, and file-sourced
+        // `enabled` and `baseUrl` are not listed.
+        for unrecognised in ["", "  ", "maybe", "2", "enable"] {
+            env.insert("CCP_OLLAMA_ENABLED".into(), unrecognised.into());
+            env.insert("CCP_OLLAMA_BASE_URL".into(), " \t ".into());
+            assert_eq!(
+                ollama_lines(&env),
+                ["ollama.apiKey (env)"],
+                "CCP_OLLAMA_ENABLED={unrecognised:?}"
+            );
+        }
+        // Each recognised spelling is listed, in any case and with spaces.
+        for spelling in ["1", "TRUE", " yes ", "On", "0", "false", "NO", " off"] {
+            env.insert("CCP_OLLAMA_ENABLED".into(), spelling.into());
+            assert_eq!(
+                ollama_lines(&env).first().map(String::as_str),
+                Some("ollama.enabled (env)"),
+                "CCP_OLLAMA_ENABLED={spelling:?}"
+            );
         }
     }
 

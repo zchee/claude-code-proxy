@@ -8,6 +8,7 @@ pub mod kimi;
 pub mod lmstudio;
 pub mod local;
 pub mod muse;
+pub mod ollama;
 pub mod opencode;
 pub mod translate_shared;
 pub mod vertex;
