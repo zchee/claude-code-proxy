@@ -2266,7 +2266,7 @@ pub fn resolve_lmstudio_settings(
             None => (LMSTUDIO_DEFAULT_BASE_URL.to_string(), String::new()),
         },
     };
-    let base_url = match lmstudio_origin(&base_url) {
+    let base_url = match credential_origin(&base_url) {
         Ok(origin) => origin,
         Err(reason) => {
             return Some(Err(anyhow::anyhow!(
@@ -2288,10 +2288,12 @@ pub fn resolve_lmstudio_settings(
     Some(Ok(LmStudioSettings { base_url, api_key }))
 }
 
-/// Accepts the URL of an LM Studio server and returns its origin. The URL may
-/// carry an API key, so it follows the same rule as the other token
-/// endpoints: https, or plain http only to a loopback host.
-fn lmstudio_origin(value: &str) -> Result<String, &'static str> {
+/// Accepts the base URL of a server that receives an API key and returns its
+/// origin. It follows the same rule as the other token endpoints: https, or
+/// plain http only to a loopback host, and no user info. A path, a query or
+/// a fragment is an error, so a URL that points at an API path is caught
+/// before requests go to the wrong place.
+pub(crate) fn credential_origin(value: &str) -> Result<String, &'static str> {
     validate_token_endpoint(value)?;
     let url = url::Url::parse(value).map_err(|_| "not a valid URL")?;
     if !matches!(url.path(), "" | "/") || url.query().is_some() || url.fragment().is_some() {
