@@ -76,8 +76,9 @@ where
     wired_body(wired_stream(upstream, monitor, req_id, traffic, wiring))
 }
 
-/// [`stream_body_with`] for a strict stream whose traffic capture applies
-/// [`RedactedWiring::redact`] to every string of every event it records.
+/// [`stream_body_with`] for a stream whose traffic capture applies
+/// [`RedactedWiring::redact`] to every string of every event it records,
+/// under any terminal policy.
 pub fn stream_body_redacted<S, E>(
     upstream: S,
     monitor: Option<MonitorHandle>,
@@ -228,6 +229,7 @@ where
         let mut input_tokens = None;
         let mut output_tokens = None;
         let mut terminal = false;
+        let final_at_message_stop = context.is_final_at_message_stop();
         for event in events {
             if terminal {
                 return Some(self.fail_at("protocol", "event_after_message_stop", context));
@@ -237,12 +239,11 @@ where
                 Err(_) => return Some(self.fail_at("json", "malformed_event", context)),
             };
             if let Some(capture) = self.stream_capture.as_mut() {
-                let captured = context.wiring.receive.upstream_value(&value);
-                capture.upstream_event(event.event.as_deref(), &captured);
-                capture.downstream_event(
-                    event.event.as_deref().unwrap_or("message"),
-                    captured.into_owned(),
-                );
+                let name = context.captured_event_name(event.event.as_deref());
+                let captured = context.captured_upstream(&value);
+                capture.upstream_event(name.as_deref(), &captured);
+                capture
+                    .downstream_event(name.as_deref().unwrap_or("message"), captured.into_owned());
             }
             input_tokens = value
                 .pointer("/message/usage/input_tokens")
@@ -260,6 +261,9 @@ where
             }
             if event.event.as_deref() == Some("message_stop") || kind == Some("message_stop") {
                 terminal = true;
+                if final_at_message_stop {
+                    break;
+                }
             }
         }
         if let Some(monitor) = self.monitor.as_ref() {
@@ -272,11 +276,14 @@ where
             );
         }
         if terminal {
-            if self.decoder.finish().is_err() {
+            if !final_at_message_stop && self.decoder.finish().is_err() {
                 return Some(self.fail_at("decoder", "trailing_incomplete_frame", context));
             }
             self.terminal = true;
             self.finish_capture(true, context);
+        }
+        if final_at_message_stop {
+            context.released_inside_frame = self.decoder.pending_bytes() != 0;
         }
         Some(chunk)
     }
@@ -519,18 +526,20 @@ where
                 }),
             );
         }
-        let value = serde_json::json!({
-            "type": "error",
-            "error": {
-                "type": "api_error",
-                "message": format!("{} Messages stream is invalid", labels.provider)
-            }
-        });
+        let (value, event) = invalid_stream(labels);
         if let Some(capture) = self.stream_capture.as_mut() {
-            capture.downstream_event("error", value.clone());
+            capture.downstream_event("error", value);
         }
         self.finish_capture(false, context);
-        Bytes::from(encode_sse_event(Some("error"), &value.to_string()))
+        if !context.released_inside_frame {
+            return event;
+        }
+        // The client holds the start of a frame; end it first, or its SSE
+        // parser reads the error event as the rest of that frame.
+        let mut closed = Vec::with_capacity(event.len() + 2);
+        closed.extend_from_slice(b"\n\n");
+        closed.extend_from_slice(&event);
+        Bytes::from(closed)
     }
 
     fn finish_capture(&mut self, completed: bool, context: &ReceiveContext) {
@@ -551,6 +560,30 @@ where
 
 fn summary_name(labels: &StreamLabels) -> String {
     format!("061-{}-messages-stream-summary", labels.capture_stem)
+}
+
+/// The `error` event the pass-through ends a failed stream with, naming
+/// `labels.provider` and carrying no upstream text. It is always the event
+/// alone, with nothing before it. It reaches the client as one chunk of its
+/// own; only the failure path of
+/// [`super::chat::TerminalPolicy::FinalAtMessageStop`] puts `\n\n` before
+/// it in that chunk, when the chunk released before ended inside a frame.
+pub fn invalid_stream_event(labels: &StreamLabels) -> Bytes {
+    invalid_stream(labels).1
+}
+
+/// The value a traffic capture records for [`invalid_stream_event`] and
+/// the bytes of that event, built from one value so they cannot differ.
+fn invalid_stream(labels: &StreamLabels) -> (serde_json::Value, Bytes) {
+    let value = serde_json::json!({
+        "type": "error",
+        "error": {
+            "type": "api_error",
+            "message": format!("{} Messages stream is invalid", labels.provider)
+        }
+    });
+    let event = Bytes::from(encode_sse_event(Some("error"), &value.to_string()));
+    (value, event)
 }
 
 impl<S> MessagesStreamState<S> {
@@ -1148,9 +1181,10 @@ mod tests {
         assert_eq!(pulled.load(std::sync::atomic::Ordering::SeqCst), 18);
     }
 
-    /// The texts of every file a traffic capture wrote under `root`.
-    fn synthetic_capture_texts(root: &std::path::Path) -> Vec<String> {
-        let mut texts = Vec::new();
+    /// The name and the text of every file a traffic capture wrote under
+    /// `root`.
+    fn synthetic_capture_files(root: &std::path::Path) -> Vec<(String, String)> {
+        let mut files = Vec::new();
         let mut pending = vec![root.to_path_buf()];
         while let Some(dir) = pending.pop() {
             for entry in std::fs::read_dir(&dir).unwrap() {
@@ -1158,11 +1192,20 @@ mod tests {
                 if path.is_dir() {
                     pending.push(path);
                 } else {
-                    texts.push(std::fs::read_to_string(&path).unwrap());
+                    let name = path.file_name().unwrap().to_string_lossy().into_owned();
+                    files.push((name, std::fs::read_to_string(&path).unwrap()));
                 }
             }
         }
-        texts
+        files
+    }
+
+    /// The texts of every file a traffic capture wrote under `root`.
+    fn synthetic_capture_texts(root: &std::path::Path) -> Vec<String> {
+        synthetic_capture_files(root)
+            .into_iter()
+            .map(|(_, text)| text)
+            .collect()
     }
 
     const SYNTHETIC_SECRET: &str = "synthetic-secret-0123";
@@ -1210,6 +1253,438 @@ mod tests {
                 redacted,
                 "redacted {redacted}: {texts:?}"
             );
+        }
+    }
+
+    /// The exact bytes a failed stream ends with under each label. Clients
+    /// of the pass-through have always received these bytes, and the
+    /// failure recording of providers compares chunks with them, so they
+    /// must not change.
+    const RECORDED_INVALID_STREAM_EVENTS: [(StreamLabels, &str); 2] = [
+        (
+            StreamLabels::OPENCODE_GO,
+            "event: error\ndata: {\"error\":{\"message\":\"OpenCode Go Messages stream is invalid\",\"type\":\"api_error\"},\"type\":\"error\"}\n\n",
+        ),
+        (
+            StreamLabels {
+                provider: "Synthetic Gateway",
+                capture_stem: "synthetic",
+            },
+            "event: error\ndata: {\"error\":{\"message\":\"Synthetic Gateway Messages stream is invalid\",\"type\":\"api_error\"},\"type\":\"error\"}\n\n",
+        ),
+    ];
+
+    #[tokio::test(start_paused = true)]
+    async fn invalid_stream_event_is_the_exact_bytes_a_failed_stream_ends_with() {
+        for (labels, recorded) in RECORDED_INVALID_STREAM_EVENTS {
+            assert_eq!(
+                invalid_stream_event(&labels),
+                recorded.as_bytes(),
+                "{labels:?}"
+            );
+            // A stream that ends without `message_stop` still fails with
+            // exactly these bytes, under every terminal policy.
+            for terminal in [
+                TerminalPolicy::OpenCodeGo,
+                TerminalPolicy::Strict,
+                TerminalPolicy::FinalAtMessageStop,
+            ] {
+                let upstream =
+                    futures_util::stream::iter(Vec::<Result<Bytes, std::io::Error>>::new());
+                let body = stream_body_with(
+                    upstream,
+                    None,
+                    "req".into(),
+                    None,
+                    StreamWiring {
+                        labels,
+                        receive: ReceivePolicy {
+                            terminal,
+                            sanitize: None,
+                        },
+                    },
+                );
+                assert_eq!(body_text(body).await, recorded, "{labels:?}, {terminal:?}");
+            }
+        }
+    }
+
+    const SYNTHETIC_LABELS: StreamLabels = StreamLabels {
+        provider: "Synthetic Gateway",
+        capture_stem: "synthetic",
+    };
+
+    /// The synthetic labels under `terminal`, without sanitising.
+    fn synthetic_wiring(terminal: TerminalPolicy) -> StreamWiring {
+        StreamWiring {
+            labels: SYNTHETIC_LABELS,
+            receive: ReceivePolicy {
+                terminal,
+                sanitize: None,
+            },
+        }
+    }
+
+    /// The first frame of [`MESSAGE`], `message_start`.
+    fn synthetic_message_head() -> &'static str {
+        let end = MESSAGE.find("\n\n").unwrap() + 2;
+        &MESSAGE[..end]
+    }
+
+    /// An upstream `error` frame whose text differs from the pass-through's
+    /// own error event.
+    const UPSTREAM_ERROR_FRAME: &str = "event: error\ndata: {\"type\":\"error\",\"error\":{\"type\":\"overloaded_error\",\"message\":\"Upstream is overloaded\"}}\n\n";
+
+    /// Runs [`MESSAGE`] in two chunks, its first frame and the rest with
+    /// `tail` after `message_stop`, under
+    /// [`TerminalPolicy::FinalAtMessageStop`] with traffic capture. Every
+    /// read of the upstream after those chunks is counted (and would fail
+    /// the stream). Asserts that there is none, that the client gets both
+    /// chunks as sent, that capture records the three events up to
+    /// `message_stop` and nothing of `tail`, and that it records a
+    /// completion.
+    async fn assert_final_stream_succeeds_with_tail_after_message_stop(tail: &str) {
+        let head = synthetic_message_head();
+        let last = format!("{}{tail}", &MESSAGE[head.len()..]);
+        let reads_after = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let counted = reads_after.clone();
+        let upstream = futures_util::stream::iter(chunks(&[head, &last])).chain(
+            futures_util::stream::poll_fn(move |_| {
+                counted.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                std::task::Poll::Ready(Some(Err(std::io::Error::other("read after message_stop"))))
+            }),
+        );
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().join("traffic");
+        let body = stream_body_with(
+            upstream,
+            None,
+            "req".into(),
+            Some(Arc::new(crate::traffic::test_capture(root.clone()))),
+            synthetic_wiring(TerminalPolicy::FinalAtMessageStop),
+        );
+        assert_eq!(
+            body_text(body).await,
+            format!("{head}{last}"),
+            "tail {tail:?}"
+        );
+        assert_eq!(
+            reads_after.load(std::sync::atomic::Ordering::SeqCst),
+            0,
+            "tail {tail:?}: the upstream was read after message_stop"
+        );
+        let (upstream, downstream, summary) = synthetic_captured(&root);
+        let expected = ["message_start", "content_block_delta", "message_stop"];
+        assert_eq!(upstream, expected, "tail {tail:?}");
+        assert_eq!(downstream, expected, "tail {tail:?}");
+        assert_eq!(
+            summary["completion"]["kind"], "stream_completion",
+            "tail {tail:?}"
+        );
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn final_stream_succeeds_with_a_ping_event_after_message_stop_in_its_chunk() {
+        assert_final_stream_succeeds_with_tail_after_message_stop(
+            "event: ping\ndata: {\"type\":\"ping\"}\n\n",
+        )
+        .await;
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn final_stream_succeeds_with_an_upstream_error_event_after_message_stop_in_its_chunk() {
+        assert_final_stream_succeeds_with_tail_after_message_stop(UPSTREAM_ERROR_FRAME).await;
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn final_stream_succeeds_with_non_json_data_after_message_stop_in_its_chunk() {
+        assert_final_stream_succeeds_with_tail_after_message_stop("data: not-json\n\n").await;
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn final_stream_succeeds_with_a_partial_frame_after_message_stop_in_its_chunk() {
+        assert_final_stream_succeeds_with_tail_after_message_stop("data: {\"ty").await;
+    }
+
+    /// Asserts that the last event a client's SSE parser reads from `text`
+    /// is the pass-through's own error event, and that no frame is left
+    /// open.
+    fn assert_last_event_is_the_invalid_stream_error(text: &str, case: &str) {
+        let mut decoder = SseDecoder::default();
+        let events = decoder.push(text.as_bytes()).unwrap();
+        assert!(decoder.finish().is_ok(), "{case}: {text:?}");
+        let last = events.last().unwrap_or_else(|| panic!("{case}: {text:?}"));
+        assert_eq!(last.event.as_deref(), Some("error"), "{case}: {text:?}");
+        let error: serde_json::Value = serde_json::from_str(&last.data).unwrap();
+        assert_eq!(error["error"]["message"], INVALID, "{case}: {text:?}");
+    }
+
+    /// The text of [`invalid_stream_event`] under the synthetic labels.
+    fn synthetic_invalid_stream_event() -> String {
+        String::from_utf8(invalid_stream_event(&SYNTHETIC_LABELS).to_vec()).unwrap()
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn final_stream_closes_a_frame_cut_inside_before_the_error_event() {
+        let head = synthetic_message_head();
+        for (cut, partial) in [
+            (
+                "inside a line",
+                "event: content_block_delta\ndata: {\"type\":\"content_bl",
+            ),
+            (
+                "between the lines of a frame",
+                "event: content_block_delta\n",
+            ),
+        ] {
+            for follow in ["upstream closes", "transport error"] {
+                let mut items = chunks(&[head, partial]);
+                if follow == "transport error" {
+                    items.push(Err(std::io::Error::other("connection reset")));
+                }
+                let body = stream_body_with(
+                    futures_util::stream::iter(items),
+                    None,
+                    "req".into(),
+                    None,
+                    synthetic_wiring(TerminalPolicy::FinalAtMessageStop),
+                );
+                let text = body_text(body).await;
+                let case = format!("cut {cut}, then {follow}");
+                assert_eq!(
+                    text,
+                    format!("{head}{partial}\n\n{}", synthetic_invalid_stream_event()),
+                    "{case}"
+                );
+                assert_last_event_is_the_invalid_stream_error(&text, &case);
+            }
+        }
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn final_stream_adds_only_the_error_event_after_a_frame_boundary() {
+        let head = synthetic_message_head();
+        for follow in ["upstream closes", "transport error"] {
+            let mut items = chunks(&[head]);
+            if follow == "transport error" {
+                items.push(Err(std::io::Error::other("connection reset")));
+            }
+            let body = stream_body_with(
+                futures_util::stream::iter(items),
+                None,
+                "req".into(),
+                None,
+                synthetic_wiring(TerminalPolicy::FinalAtMessageStop),
+            );
+            let text = body_text(body).await;
+            assert_eq!(
+                text,
+                format!("{head}{}", synthetic_invalid_stream_event()),
+                "{follow}"
+            );
+            assert_last_event_is_the_invalid_stream_error(&text, follow);
+        }
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn final_stream_closes_an_upstream_error_frame_sent_one_byte_at_a_time() {
+        // Every byte of the frame but the last is passed to the client as
+        // it arrives; the last byte completes the frame, which fails the
+        // stream, and is never passed on. The decoder holds no partial frame
+        // by then, so only the note taken when the previous byte was passed
+        // on shows that the client holds the start of a frame.
+        let head = synthetic_message_head();
+        let items = std::iter::once(head.as_bytes())
+            .chain(UPSTREAM_ERROR_FRAME.as_bytes().chunks(1))
+            .map(|part| Ok::<Bytes, std::io::Error>(Bytes::copy_from_slice(part)))
+            .collect::<Vec<_>>();
+        let body = stream_body_with(
+            futures_util::stream::iter(items),
+            None,
+            "req".into(),
+            None,
+            synthetic_wiring(TerminalPolicy::FinalAtMessageStop),
+        );
+        let text = body_text(body).await;
+        let passed_on = &UPSTREAM_ERROR_FRAME[..UPSTREAM_ERROR_FRAME.len() - 1];
+        assert_eq!(
+            text,
+            format!("{head}{passed_on}\n\n{}", synthetic_invalid_stream_event())
+        );
+        assert_last_event_is_the_invalid_stream_error(&text, "one byte at a time");
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn final_stream_forgets_a_cut_frame_once_a_later_chunk_completes_it() {
+        // The first chunk after the head ends inside a frame; the next one
+        // completes that frame exactly at its end. When the stream then
+        // fails, the client holds whole frames only, so nothing goes before
+        // the error event.
+        let head = synthetic_message_head();
+        let body_start = head.len();
+        let frame_end = body_start + MESSAGE[body_start..].find("\n\n").unwrap() + 2;
+        let frame = &MESSAGE[body_start..frame_end];
+        let (start, rest) = frame.split_at(frame.find("\"delta\"").unwrap());
+        for follow in ["upstream closes", "transport error"] {
+            let mut items = chunks(&[head, start, rest]);
+            if follow == "transport error" {
+                items.push(Err(std::io::Error::other("connection reset")));
+            }
+            let body = stream_body_with(
+                futures_util::stream::iter(items),
+                None,
+                "req".into(),
+                None,
+                synthetic_wiring(TerminalPolicy::FinalAtMessageStop),
+            );
+            let text = body_text(body).await;
+            assert_eq!(
+                text,
+                format!("{head}{frame}{}", synthetic_invalid_stream_event()),
+                "{follow}"
+            );
+            assert_last_event_is_the_invalid_stream_error(&text, follow);
+        }
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn redacted_capture_keeps_the_secret_out_of_every_file_of_a_failed_stream() {
+        let head = synthetic_message_head();
+        let error_frame = UPSTREAM_ERROR_FRAME.replace(
+            "Upstream is overloaded",
+            &format!("Upstream is overloaded {SYNTHETIC_SECRET}"),
+        );
+        for terminal in [
+            TerminalPolicy::OpenCodeGo,
+            TerminalPolicy::FinalAtMessageStop,
+        ] {
+            for redacted in [true, false] {
+                let case = format!("{terminal:?}, redacted {redacted}");
+                let dir = tempfile::tempdir().unwrap();
+                let root = dir.path().join("traffic");
+                let traffic = Some(Arc::new(crate::traffic::test_capture(root.clone())));
+                let upstream = futures_util::stream::iter(chunks(&[head, &error_frame]));
+                let body = if redacted {
+                    stream_body_redacted(
+                        upstream,
+                        None,
+                        "req".into(),
+                        traffic,
+                        RedactedWiring {
+                            wiring: synthetic_wiring(terminal),
+                            redact: synthetic_redactor().redact,
+                        },
+                    )
+                } else {
+                    stream_body_with(
+                        upstream,
+                        None,
+                        "req".into(),
+                        traffic,
+                        synthetic_wiring(terminal),
+                    )
+                };
+                // The upstream error event is not passed on; the
+                // pass-through's own takes its place.
+                assert_eq!(
+                    body_text(body).await,
+                    format!("{head}{}", synthetic_invalid_stream_event()),
+                    "{case}"
+                );
+                let files = synthetic_capture_files(&root);
+                for kind in [
+                    "-040-upstream-event.json",
+                    "-060-synthetic-messages-stream-error.json",
+                    "-061-synthetic-messages-stream-summary.json",
+                ] {
+                    assert!(
+                        files.iter().any(|(name, _)| name.ends_with(kind)),
+                        "{case}: no {kind} in {files:?}"
+                    );
+                }
+                assert_eq!(
+                    files
+                        .iter()
+                        .any(|(name, text)| name.contains(SYNTHETIC_SECRET)
+                            || text.contains(SYNTHETIC_SECRET)),
+                    !redacted,
+                    "{case}: {files:?}"
+                );
+            }
+        }
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn redacted_capture_keeps_the_secret_out_of_every_file_without_the_strict_policy() {
+        let stop = "event: message_stop\n";
+        let wire = MESSAGE
+            .replace(
+                "\"text\":\"hi\"",
+                &format!("\"text\":\"echo {SYNTHETIC_SECRET}\""),
+            )
+            .replace(
+                stop,
+                &format!(
+                    "event: ping {SYNTHETIC_SECRET}\ndata: {{\"type\":\"ping\",\"{SYNTHETIC_SECRET}\":1}}\n\n{stop}"
+                ),
+            );
+        assert_eq!(wire.matches(SYNTHETIC_SECRET).count(), 3);
+        for terminal in [
+            TerminalPolicy::OpenCodeGo,
+            TerminalPolicy::FinalAtMessageStop,
+        ] {
+            for redacted in [true, false] {
+                let case = format!("{terminal:?}, redacted {redacted}");
+                let dir = tempfile::tempdir().unwrap();
+                let root = dir.path().join("traffic");
+                let traffic = Some(Arc::new(crate::traffic::test_capture(root.clone())));
+                let upstream = futures_util::stream::iter(chunks(&[&wire]));
+                let body = if redacted {
+                    stream_body_redacted(
+                        upstream,
+                        None,
+                        "req".into(),
+                        traffic,
+                        RedactedWiring {
+                            wiring: synthetic_wiring(terminal),
+                            redact: synthetic_redactor().redact,
+                        },
+                    )
+                } else {
+                    stream_body_with(
+                        upstream,
+                        None,
+                        "req".into(),
+                        traffic,
+                        synthetic_wiring(terminal),
+                    )
+                };
+                // The client gets the bytes the upstream sent.
+                assert_eq!(body_text(body).await, wire, "{case}");
+                let files = synthetic_capture_files(&root);
+                for kind in [
+                    "-032-upstream-response-body.sse",
+                    "-040-upstream-event.json",
+                    "-050-downstream-event.json",
+                ] {
+                    assert!(
+                        files.iter().any(|(name, _)| name.ends_with(kind)),
+                        "{case}: no {kind} in {files:?}"
+                    );
+                }
+                assert_eq!(
+                    files
+                        .iter()
+                        .any(|(_, text)| text.contains(SYNTHETIC_SECRET)),
+                    !redacted,
+                    "{case}: {files:?}"
+                );
+                assert_eq!(
+                    files.iter().any(|(_, text)| text.contains("echo [gone]")),
+                    redacted,
+                    "{case}: {files:?}"
+                );
+            }
         }
     }
 }
