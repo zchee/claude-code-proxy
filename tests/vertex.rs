@@ -3084,7 +3084,7 @@ async fn vertex_open_models_synthetic_count_tokens_is_answered_locally() {
 // Every family together.
 
 /// Every name the provider advertises, as Google's model pages spell them.
-const VERTEX_NAMES: [&str; 65] = [
+const VERTEX_NAMES: [&str; 69] = [
     "gemini-3-flash-preview",
     "gemini-3.1-flash-lite",
     "gemini-3.1-pro-preview",
@@ -3092,6 +3092,8 @@ const VERTEX_NAMES: [&str; 65] = [
     "gemini-3.5-flash-lite",
     "gemini-3.7-flash",
     "gemini-3.8-flash",
+    "gemini-3.8-flash-cyber",
+    "gemini-3.8-flash-cyber-fast",
     "gemini-4-argon",
     "gemini-4-argon-fast",
     "gemini-4-carbon",
@@ -3107,6 +3109,8 @@ const VERTEX_NAMES: [&str; 65] = [
     "vertex/gemini-3.5-flash-lite",
     "vertex/gemini-3.7-flash",
     "vertex/gemini-3.8-flash",
+    "vertex/gemini-3.8-flash-cyber",
+    "vertex/gemini-3.8-flash-cyber-fast",
     "vertex/gemini-4-argon",
     "vertex/gemini-4-argon-fast",
     "vertex/gemini-4-carbon",
