@@ -5,6 +5,13 @@ description: Release notes for claude-code-proxy.
 
 ## Unreleased
 
+- Vertex AI users whose project is on Google's allowlist for Gemini 3.8
+  Flash Cyber can use it as `gemini-3.8-flash-cyber`, bare or under
+  `vertex/`, and ask for Priority PayGo with `gemini-3.8-flash-cyber-fast`.
+  Its lowest thinking level is `LOW`. Google serves it only in the `global`
+  location and the `us` multi-region. See the
+  [Vertex AI provider page](https://claude-code-proxy.raine.dev/providers/vertex/#gemini).
+
 - Use an Ollama API key to run Claude Code on Ollama Cloud models as
   `ollama/<name>`, such as `ollama/glm-5.3-flash` or `ollama/gemma4:31b`.
   Requests go to Ollama's Anthropic-compatible `/v1/messages` without
