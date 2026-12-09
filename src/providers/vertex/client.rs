@@ -2008,9 +2008,10 @@ mod tests {
     #[tokio::test]
     async fn fast_name_synthetic_sends_the_priority_header_to_the_models_own_url() {
         // (requested name, location, the header values the upstream must see)
-        let tests: [(&str, &str, &[&str]); 6] = [
+        let tests: [(&str, &str, &[&str]); 7] = [
             ("gemini-4-carbon-fast", "global", &["priority"]),
             ("vertex/gemini-4-argon-fast", "global", &["priority"]),
+            ("gemini-3.8-flash-cyber-fast", "us", &["priority"]),
             ("gemini-4-hydrogen-fast", "eu", &["priority"]),
             // The location is not checked: Google does not say what a
             // single-region location does with the header.

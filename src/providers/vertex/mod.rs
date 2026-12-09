@@ -1063,7 +1063,7 @@ mod tests {
         assert!(provider.ready.get().is_none());
         assert_eq!(provider.name(), "vertex");
         let models = provider.supported_models();
-        assert_eq!(models.len(), 65, "{models:?}");
+        assert_eq!(models.len(), 69, "{models:?}");
         assert!(
             models
                 .iter()
