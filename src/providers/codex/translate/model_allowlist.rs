@@ -25,6 +25,7 @@ pub const ALLOWED_MODELS: &[&str] = &[
     "gpt-6.1-terra",
     "gpt-6.2-astra",
     "gpt-6.2-sol",
+    "gpt-6.3-astra",
 ];
 
 pub const MODEL_ALIASES: &[(&str, &str)] = &[
@@ -212,6 +213,7 @@ pub fn uses_responses_lite(model: &str) -> bool {
             | "gpt-6.1-terra"
             | "gpt-6.2-astra"
             | "gpt-6.2-sol"
+            | "gpt-6.3-astra"
     ) || (!ALLOWED_MODELS.contains(&model)
         && catalog_model(model)
             .is_some_and(|entry| entry.supported_in_api && entry.use_responses_lite))
@@ -231,6 +233,7 @@ pub fn uses_responses_lite_with_full_lane(model: &str, full_lane: bool) -> bool 
                 | "gpt-6.1-terra"
                 | "gpt-6.2-astra"
                 | "gpt-6.2-sol"
+                | "gpt-6.3-astra"
         )
     {
         return false;
@@ -281,6 +284,7 @@ mod tests {
             "gpt-6.1-terra",
             "gpt-6.2-astra",
             "gpt-6.2-sol",
+            "gpt-6.3-astra",
         ] {
             assert!(uses_responses_lite_with_full_lane(model, false), "{model}");
             assert!(!uses_responses_lite_with_full_lane(model, true), "{model}");
@@ -347,6 +351,7 @@ mod tests {
             "gpt-6.1-terra",
             "gpt-6.2-astra",
             "gpt-6.2-sol",
+            "gpt-6.3-astra",
         ] {
             let r = resolve_model_request(&format!("{model}-fast"));
             assert_eq!(r.model, model);
@@ -362,6 +367,7 @@ mod tests {
         assert!(uses_responses_lite("gpt-6.1-terra"));
         assert!(uses_responses_lite("gpt-6.2-astra"));
         assert!(uses_responses_lite("gpt-6.2-sol"));
+        assert!(uses_responses_lite("gpt-6.3-astra"));
     }
 
     #[test]
@@ -430,6 +436,11 @@ mod tests {
                 ServiceTier::Ultrafast,
                 ServiceTier::Ultrafast,
             ),
+            (
+                "gpt-6.3-astra",
+                ServiceTier::Ultrafast,
+                ServiceTier::Priority,
+            ),
             ("gpt-6-sol", ServiceTier::Ultrafast, ServiceTier::Priority),
             ("gpt-6-luna", ServiceTier::Ultrafast, ServiceTier::Priority),
             ("gpt-6-sol", ServiceTier::Priority, ServiceTier::Priority),
@@ -466,6 +477,7 @@ mod tests {
             ["gpt-6.2-sol-fast", "gpt-6.2-sol-ultrafast"]
         );
         assert_eq!(tier_model_variants("gpt-6-sol"), ["gpt-6-sol-fast"]);
+        assert_eq!(tier_model_variants("gpt-6.3-astra"), ["gpt-6.3-astra-fast"]);
     }
 
     #[test]
@@ -553,6 +565,7 @@ mod tests {
         assert!(assert_allowed_model("gpt-6.1-terra").is_ok());
         assert!(assert_allowed_model("gpt-6.2-astra").is_ok());
         assert!(assert_allowed_model("gpt-6.2-sol").is_ok());
+        assert!(assert_allowed_model("gpt-6.3-astra").is_ok());
     }
 
     #[test]

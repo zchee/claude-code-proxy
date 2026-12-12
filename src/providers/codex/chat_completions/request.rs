@@ -481,6 +481,8 @@ mod tests {
                 "gpt-6.2-sol",
                 Some("ultrafast"),
             ),
+            ("gpt-6.3-astra", "gpt-6.3-astra", None),
+            ("gpt-6.3-astra-fast", "gpt-6.3-astra", Some("priority")),
         ] {
             let mut body = base();
             body["model"] = json!(model);
