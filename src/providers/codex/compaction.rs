@@ -7,6 +7,7 @@ use crate::anthropic::sse::parse_sse_events;
 use crate::provider::RequestContext;
 use crate::providers::codex::client::{CodexError, CodexHttpClient};
 
+use super::translate::persistent::persistent_context_tail_len;
 use super::translate::request::{
     ResponsesContentPart, ResponsesInputItem, ResponsesRequest, is_compact_message_text,
 };
@@ -212,7 +213,9 @@ fn match_anchored_compaction_replay(
     if text.match_indices(portable_summary).count() != 1 {
         return ReplayMatchOutcome::MismatchInvalidateState;
     }
-    if conversation.len() == 1 {
+    // Nothing follows the summary but the persistent context the proxy appends
+    // to every request, so there is no new turn to replay yet.
+    if conversation.len() - persistent_context_tail_len(conversation) == 1 {
         return ReplayMatchOutcome::NoMatchKeepState;
     }
 
@@ -735,6 +738,45 @@ mod tests {
             ResponsesInputItem::Compaction { .. }
         ));
         assert_eq!(replay.client_metadata, next.client_metadata);
+    }
+
+    #[test]
+    fn summary_followed_only_by_persistent_context_keeps_the_anchor() {
+        let _guard = TEST_REGISTRY_LOCK.lock().unwrap();
+        clear_all_compactions_for_tests();
+        let attempt = stored_compaction(
+            "session",
+            vec![ResponsesInputItem::Compaction {
+                encrypted_content: "opaque".to_string(),
+            }],
+        );
+        assert!(activate_compaction(
+            Some("session"),
+            Some(attempt),
+            "gpt-5.6-sol",
+            &output(&format!("<summary>\n{SUMMARY}\n</summary>"))
+        ));
+        let summary_only = request(json!([
+            {"type":"message","role":"user","content":[{"type":"input_text","text":format!("<summary>{SUMMARY}</summary>")}]},
+            {"type":"message","role":"developer","content":[{"type":"input_text","text":"<developer_instructions>Budget.</developer_instructions>\n\nThe task deadline is 2026-12-13 00:00:00 UTC."}]},
+            {"type":"message","role":"developer","content":[{"type":"input_text","text":"<current_time_reminder>It is 2026-12-12 00:00:00 UTC.</current_time_reminder>"}]}
+        ]));
+        assert!(apply_compaction_replay(Some("session"), &summary_only).is_none());
+
+        // The anchor survives for the first request with a real new turn.
+        let next = request(json!([
+            {"type":"message","role":"user","content":[{"type":"input_text","text":format!("<summary>{SUMMARY}</summary>")}]},
+            {"type":"message","role":"user","content":[{"type":"input_text","text":"continue"}]},
+            {"type":"message","role":"developer","content":[{"type":"input_text","text":"<current_time_reminder>It is 2026-12-12 00:00:05 UTC.</current_time_reminder>"}]}
+        ]));
+        let replay = apply_compaction_replay(Some("session"), &next)
+            .unwrap()
+            .request;
+        assert!(matches!(
+            replay.input[0],
+            ResponsesInputItem::Compaction { .. }
+        ));
+        assert_eq!(replay.input.len(), 3);
     }
 
     #[test]

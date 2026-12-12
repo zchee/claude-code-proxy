@@ -11,9 +11,12 @@ use crate::providers::translate_shared::{
     normalize_content, parallel_tool_calls, read_effort,
 };
 
-use super::model_allowlist::service_tier_for_model;
+use super::model_allowlist::{effort_for_model, service_tier_for_model};
+use super::model_catalog::catalog_model;
+use super::persistent;
 use super::read_rewrite::{ReadOffsetRewrite, read_offset_rewrite};
 use super::reasoning_signature::decode_reasoning_signature;
+use crate::request_identity::ConversationIdentity;
 
 // ---------------------------------------------------------------------------
 // Types
@@ -28,6 +31,11 @@ pub enum Effort {
     High,
     Xhigh,
     Max,
+    /// Persistent reasoning: the model manages its own time across repeated
+    /// attempts on a long task. The Codex backend names this effort `disabled`,
+    /// which is what the Codex CLI sends for its `persistent` selection.
+    #[serde(rename = "disabled")]
+    Persistent,
 }
 
 impl std::fmt::Display for Effort {
@@ -39,6 +47,7 @@ impl std::fmt::Display for Effort {
             Effort::High => write!(f, "high"),
             Effort::Xhigh => write!(f, "xhigh"),
             Effort::Max => write!(f, "max"),
+            Effort::Persistent => write!(f, "persistent"),
         }
     }
 }
@@ -262,6 +271,11 @@ pub struct TranslateOptions {
     pub service_tier: Option<ServiceTier>,
     pub model: String,
     pub use_responses_lite: bool,
+    /// The request named a `-persistent` model; selects persistent reasoning.
+    pub persistent: bool,
+    /// The conversation the request belongs to, which anchors the deadline of
+    /// a persistent-reasoning turn.
+    pub conversation: Option<ConversationIdentity>,
 }
 
 // ---------------------------------------------------------------------------
@@ -270,6 +284,7 @@ pub struct TranslateOptions {
 
 pub(crate) fn to_codex_effort(effort: Option<&str>) -> Option<Effort> {
     match effort {
+        Some("persistent") => Some(Effort::Persistent),
         Some("max") => Some(Effort::Max),
         Some("xhigh") => Some(Effort::Xhigh),
         Some("low") => Some(Effort::Low),
@@ -288,13 +303,22 @@ pub(crate) fn resolve_effort_override(
     override_effort: Option<&str>,
 ) -> Result<Option<Effort>, anyhow::Error> {
     if let Some(val) = override_effort {
-        let valid = ["none", "low", "medium", "high", "xhigh", "max"];
+        let valid = [
+            "none",
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max",
+            "persistent",
+        ];
         if !valid.contains(&val) {
             anyhow::bail!(
-                "Invalid effort override: \"{val}\". Must be one of: none, low, medium, high, xhigh, max"
+                "Invalid effort override: \"{val}\". Must be one of: none, low, medium, high, xhigh, max, persistent"
             );
         }
         return Ok(Some(match val {
+            "persistent" => Effort::Persistent,
             "max" => Effort::Max,
             "xhigh" => Effort::Xhigh,
             "high" => Effort::High,
@@ -406,7 +430,12 @@ fn compact_effort_cap_from(raw: Option<&str>) -> Option<Effort> {
         None | Some("") => Some(Effort::Low),
         Some("off") => None,
         Some("none") => Some(Effort::None),
-        Some(other) => to_codex_effort(Some(other)).or(Some(Effort::Low)),
+        // A cap is a fixed budget; persistent reasoning has none, so it is not a
+        // valid cap and falls back to the default like any other unknown value.
+        Some(other) => match to_codex_effort(Some(other)) {
+            Some(Effort::Persistent) | None => Some(Effort::Low),
+            effort => effort,
+        },
     }
 }
 
@@ -499,6 +528,8 @@ pub fn translate_openai_compatible_request(
             service_tier: None,
             model,
             use_responses_lite: false,
+            persistent: false,
+            conversation: None,
         },
         false,
     )
@@ -611,12 +642,39 @@ fn translate_request_inner(
     let effort = read_effort(req)?;
     let codex_effort = to_codex_effort(effort);
     let mut resolved_effort = if apply_codex_config && !req.bypass_provider_effort_override {
-        resolve_effort(codex_effort)?
+        resolve_effort(codex_effort.clone())?
     } else {
-        codex_effort
+        codex_effort.clone()
     };
+    // A `-persistent` model name is the most specific choice, so it wins over
+    // the global effort override, but not over a caller that pins its own effort.
+    if opts.persistent && !req.bypass_provider_effort_override {
+        resolved_effort = Some(Effort::Persistent);
+    }
+    resolved_effort = effort_for_model(&out.model, resolved_effort, codex_effort);
     if apply_codex_config && is_compact {
         resolved_effort = apply_compact_effort_cap(resolved_effort, compact_effort_cap());
+    }
+    // The Codex CLI tells a persistent model its turn's deadline and the current
+    // time. Claude Code sends neither, so the proxy appends both, after the
+    // transcript so the cached prefix is unchanged. A compaction request only
+    // summarises, so it gets neither.
+    if apply_codex_config && !is_compact && resolved_effort == Some(Effort::Persistent) {
+        let now = jiff::Timestamp::now();
+        if let Some(budget) =
+            catalog_model(&out.model).and_then(|model| model.persistent_turn_budget)
+        {
+            let start = persistent::turn_start(
+                opts.conversation.as_ref(),
+                persistent::user_turn_count(req),
+                now,
+            );
+            out.input.push(persistent::turn_budget_message(
+                &budget,
+                persistent::deadline(&budget, start, now),
+            ));
+        }
+        out.input.push(persistent::current_time_reminder(now));
     }
     let wants_reasoning = reasoning_requested(resolved_effort.as_ref());
     if resolved_effort.is_some() || opts.use_responses_lite {
@@ -1243,6 +1301,8 @@ mod tests {
             service_tier: None,
             model: "gpt-5.5".to_string(),
             use_responses_lite: false,
+            persistent: false,
+            conversation: None,
         }
     }
 
@@ -1445,6 +1505,8 @@ mod tests {
                 service_tier: None,
                 model: "gpt-5.5".to_string(),
                 use_responses_lite: false,
+                persistent: false,
+                conversation: None,
             },
         )
         .unwrap();
@@ -1600,6 +1662,8 @@ mod tests {
                 service_tier: None,
                 model: "gpt-5.6-sol".to_string(),
                 use_responses_lite: true,
+                persistent: false,
+                conversation: None,
             },
         )
         .unwrap();
@@ -1633,6 +1697,8 @@ mod tests {
                 service_tier: None,
                 model: "gpt-5.6-sol".to_string(),
                 use_responses_lite: false,
+                persistent: false,
+                conversation: None,
             },
         )
         .unwrap();
@@ -1935,6 +2001,141 @@ mod tests {
         assert!(matches!(effort, Some(Effort::Max)));
     }
 
+    fn persistent_opts(model: &str) -> TranslateOptions {
+        TranslateOptions {
+            model: model.to_string(),
+            persistent: true,
+            ..opts()
+        }
+    }
+
+    fn developer_texts(out: &ResponsesRequest) -> Vec<String> {
+        out.input
+            .iter()
+            .filter_map(|item| match item {
+                ResponsesInputItem::Message { role, content } if role == "developer" => {
+                    Some(content.iter().filter_map(|part| match part {
+                        ResponsesContentPart::InputText { text } => Some(text.clone()),
+                        _ => None,
+                    }))
+                }
+                _ => None,
+            })
+            .flatten()
+            .collect()
+    }
+
+    #[test]
+    fn persistent_effort_uses_the_codex_wire_name() {
+        assert_eq!(json!(Effort::Persistent), json!("disabled"));
+        assert_eq!(Effort::Persistent.to_string(), "persistent");
+        assert_eq!(
+            to_codex_effort(Some("persistent")),
+            Some(Effort::Persistent)
+        );
+        assert_eq!(
+            resolve_effort_override(Some(Effort::Low), Some("persistent")).unwrap(),
+            Some(Effort::Persistent)
+        );
+        let error = resolve_effort_override(None, Some("forever"))
+            .unwrap_err()
+            .to_string();
+        assert!(error.contains("persistent"), "{error}");
+    }
+
+    #[test]
+    fn persistent_model_sends_disabled_effort_with_reasoning_artifacts_and_the_time() {
+        let req: MessagesRequest = serde_json::from_value(json!({
+            "model": "gpt-6.3-astra-persistent",
+            "messages": [{"role":"user", "content":"keep going"}],
+            "output_config": {"effort": "low"}
+        }))
+        .unwrap();
+        let before = jiff::Timestamp::now();
+        let out = translate_request(&req, persistent_opts("gpt-6.3-astra")).unwrap();
+        let wire = serde_json::to_value(&out).unwrap();
+        assert_eq!(wire["reasoning"]["effort"], "disabled");
+        assert_eq!(wire["reasoning"]["summary"], "auto");
+        assert_eq!(
+            out.include,
+            Some(vec!["reasoning.encrypted_content".to_string()])
+        );
+
+        let last = serde_json::to_value(out.input.last().unwrap()).unwrap();
+        assert_eq!(last["role"], "developer");
+        let text = last["content"][0]["text"].as_str().unwrap();
+        let stamp = text
+            .strip_prefix("<current_time_reminder>It is ")
+            .and_then(|rest| rest.strip_suffix(" UTC.</current_time_reminder>"))
+            .unwrap_or_else(|| panic!("unexpected reminder: {text}"));
+        let sent: jiff::Timestamp = format!("{}Z", stamp.replace(' ', "T")).parse().unwrap();
+        assert!(sent.as_second() >= before.as_second(), "{text}");
+        assert!(
+            sent.as_second() <= jiff::Timestamp::now().as_second(),
+            "{text}"
+        );
+    }
+
+    #[test]
+    fn persistent_gives_way_to_the_requested_effort_on_a_model_without_it() {
+        let without_effort: MessagesRequest = serde_json::from_value(json!({
+            "model": "gpt-5.5",
+            "messages": [{"role":"user", "content":"hello"}]
+        }))
+        .unwrap();
+        let out = translate_request(&without_effort, persistent_opts("gpt-5.5")).unwrap();
+        assert!(out.reasoning.is_none());
+        assert!(out.include.is_none());
+        assert!(developer_texts(&out).is_empty());
+
+        let with_effort: MessagesRequest = serde_json::from_value(json!({
+            "model": "gpt-5.5",
+            "messages": [{"role":"user", "content":"hello"}],
+            "output_config": {"effort": "high"}
+        }))
+        .unwrap();
+        let out = translate_request(&with_effort, persistent_opts("gpt-5.5")).unwrap();
+        let reasoning = out.reasoning.as_ref().unwrap();
+        assert_eq!(reasoning.effort, Some(Effort::High));
+        assert_eq!(reasoning.summary.as_deref(), Some("auto"));
+        assert_eq!(
+            out.include,
+            Some(vec!["reasoning.encrypted_content".to_string()])
+        );
+        assert!(developer_texts(&out).is_empty());
+    }
+
+    #[test]
+    fn persistent_does_not_override_a_caller_pinned_effort() {
+        let mut req: MessagesRequest = serde_json::from_value(json!({
+            "model": "gpt-6.3-astra",
+            "messages": [{"role":"user", "content":"review"}],
+            "output_config": {"effort": "low"}
+        }))
+        .unwrap();
+        req.bypass_provider_effort_override = true;
+        let out = translate_request(&req, persistent_opts("gpt-6.3-astra")).unwrap();
+        assert_eq!(out.reasoning.as_ref().unwrap().effort, Some(Effort::Low));
+        assert!(developer_texts(&out).is_empty());
+    }
+
+    #[test]
+    fn persistent_compaction_is_capped_and_gets_no_time_reminder() {
+        let req: MessagesRequest = serde_json::from_value(json!({
+            "model": "gpt-6.3-astra",
+            "messages": [{"role":"user", "content":"summarize"}],
+            "system": "You are a helpful AI assistant tasked with summarizing conversations."
+        }))
+        .unwrap();
+        let out = translate_request(&req, persistent_opts("gpt-6.3-astra")).unwrap();
+        assert_eq!(out.reasoning.as_ref().unwrap().effort, Some(Effort::Low));
+        assert!(
+            developer_texts(&out)
+                .iter()
+                .all(|text| !text.contains("current_time_reminder"))
+        );
+    }
+
     #[test]
     fn compact_request_detected_from_system_marker() {
         assert!(is_compact_request(Some(
@@ -2085,6 +2286,10 @@ mod tests {
         // Unrecognized values fall back to the safe default.
         assert!(matches!(
             compact_effort_cap_from(Some("bogus")),
+            Some(Effort::Low)
+        )); // Persistent reasoning has no fixed budget, so it cannot cap one.
+        assert!(matches!(
+            compact_effort_cap_from(Some("persistent")),
             Some(Effort::Low)
         ));
     }
