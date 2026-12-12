@@ -50,11 +50,28 @@ On `/v1/messages`, `CCP_CODEX_SERVICE_TIER` or `codex.serviceTier` takes precede
 
 ## Reasoning
 
-Claude Code's `/effort` value maps to Codex `reasoning.effort`: `low`, `medium`, `high`, `xhigh`, or `max`. A proxy override can also force `none`.
+Claude Code's `/effort` value maps to Codex `reasoning.effort`: `low`, `medium`, `high`, `xhigh`, or `max`. A proxy override can also force `none` or [`persistent`](#persistent-reasoning).
 
 When reasoning is enabled, the proxy requests an automatic reasoning summary and translates summary deltas into Claude Code thinking blocks. Codex may omit a summary for a simple prompt. `CCP_CODEX_REASONING_SUMMARY=off` suppresses summaries while preserving effort and encrypted continuation content.
 
 Claude Code summary compaction requests are capped at low effort by default because they perform extraction over a large transcript. `CCP_COMPACT_EFFORT=off` disables the cap, `none` removes reasoning, and another valid effort sets a different maximum. The cap never raises effort.
+
+### Persistent reasoning
+
+`gpt-6.3-astra` offers persistent reasoning: instead of working to a fixed reasoning budget, the model manages its own time across repeated attempts on a long task. Select it in one of three ways:
+
+- Use the model ID `gpt-6.3-astra-persistent`, or `gpt-6.3-astra-fast-persistent` for the priority tier. `claude-code-proxy models` lists both.
+- Set `CCP_CODEX_EFFORT=persistent` or `codex.effort: "persistent"` to apply it to every Codex request on `/v1/messages` and `/v1/chat/completions`.
+- On `/v1/responses` or `/v1/chat/completions`, send the reasoning effort `persistent`.
+
+The proxy sends it as `reasoning.effort: "disabled"`, the name the Codex backend uses and the value the Codex CLI sends for its persistent setting. It is not the `reasoning.experimental.persistent` field of OpenAI's public API. A `-persistent` model ID takes precedence over any effort the request carries and over `CCP_CODEX_EFFORT`, except for Auto Mode classifier requests while `autoReviewEffort` or `CCP_AUTO_REVIEW_EFFORT` is set. On a model without persistent reasoning, a forced `persistent` effort gives way to the effort the request itself asked for, or, without one, to the model's default. `CCP_COMPACT_EFFORT` does not accept `persistent`.
+
+On `/v1/messages`, the proxy also adds what the Codex CLI adds to each persistent request, as developer messages at the end of the input, so the transcript before them stays the same from one request to the next:
+
+- The turn's time budget: the instructions and the deadline sentence from the model's `persistent_turn_budget` in the Codex CLI's model cache (`$CODEX_HOME/models_cache.json`). The deadline is a full budget (24 hours today) after the start of the current user turn, and it moves forward each refresh interval (12 hours today), as in the Codex CLI. A user message that carries a tool result, or nothing but `<system-reminder>` blocks, continues the turn; any other user message starts a new one. A compaction in the middle of a turn can restart the count. Without the model cache, or without a budget in it, this message is left out.
+- The current UTC time.
+
+The proxy remembers when each turn started in memory, per Claude Code session and subagent. After a restart, a turn's budget counts from the first request the new process sees, and a request without a session header gets a full budget every time. With `CCP_CODEX_PREVIOUS_RESPONSE_ID=1`, a continued request sends the new input followed by a fresh deadline and time, and the upstream keeps the earlier ones in its history, as the Codex CLI does. The Codex CLI's longer persistent-mode instructions are not added, because they direct the model to Codex tools that Claude Code does not have. Compaction requests get none of these messages and are held to the compaction effort cap unless `CCP_COMPACT_EFFORT=off`. The Codex CLI's `clock.curr_time` and `clock.sleep` tools are not offered, because Claude Code cannot run them. A long reasoning stretch can hold the response head longer than the five-minute header timeout described below; raise `CCP_CODEX_HEADER_TIMEOUT_MS` if persistent requests fail with a header timeout.
 
 ## Usage reporting
 
