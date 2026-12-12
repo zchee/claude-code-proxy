@@ -3,7 +3,7 @@ use std::collections::BTreeSet;
 use crate::config;
 
 use super::model_catalog::{catalog_model, catalog_models};
-use super::request::ServiceTier;
+use super::request::{Effort, ServiceTier};
 
 /// Baseline allowlist compiled into the binary. At runtime the Codex CLI's
 /// model cache (`model_catalog`) extends it, so models OpenAI ships to Codex
@@ -48,6 +48,9 @@ pub const MODEL_ALIASES: &[(&str, &str)] = &[
 pub struct ResolvedModel {
     pub model: String,
     pub service_tier: Option<ServiceTier>,
+    /// The request named a `-persistent` model and the resolved model offers
+    /// persistent reasoning.
+    pub persistent: bool,
 }
 
 /// True for baseline models and for API-supported models from the Codex
@@ -92,6 +95,45 @@ pub const ULTRAFAST_MODELS: &[&str] =
 const FAST_SUFFIX: &str = "-fast";
 const ULTRAFAST_SUFFIX: &str = "-ultrafast";
 
+/// Models whose Codex catalog entry offers the `persistent` reasoning effort,
+/// where the model manages its own time on a long task instead of working to
+/// a fixed reasoning budget.
+pub const PERSISTENT_MODELS: &[&str] = &["gpt-6.3-astra"];
+
+const PERSISTENT_SUFFIX: &str = "-persistent";
+
+pub fn supports_persistent_reasoning(model: &str) -> bool {
+    PERSISTENT_MODELS.contains(&model)
+}
+
+/// Splits a local `-persistent` suffix off a model that offers persistent
+/// reasoning. The suffix follows any tier suffix, so `gpt-6.3-astra-persistent`
+/// and `gpt-6.3-astra-fast-persistent` are accepted and the returned name keeps
+/// the tier suffix.
+pub fn split_persistent_suffix(model: &str) -> Option<&str> {
+    let named = model.strip_suffix(PERSISTENT_SUFFIX)?;
+    let base = split_tier_suffix(named).map_or(named, |(base, _)| base);
+    supports_persistent_reasoning(base).then_some(named)
+}
+
+/// Narrows a selected effort to one `model` offers. Persistent reasoning on a
+/// model without it gives way to `requested`, the effort the request itself
+/// carried, so a global persistent setting does not take reasoning away from
+/// other models. With no usable requested effort the field is left out and the
+/// upstream applies the model's default, as the Codex CLI does.
+pub fn effort_for_model(
+    model: &str,
+    effort: Option<Effort>,
+    requested: Option<Effort>,
+) -> Option<Effort> {
+    match effort {
+        Some(Effort::Persistent) if !supports_persistent_reasoning(model) => {
+            requested.filter(|effort| *effort != Effort::Persistent)
+        }
+        effort => effort,
+    }
+}
+
 /// Splits a local service-tier suffix off a registered model: `-fast` on any
 /// registered model, `-ultrafast` only on [`ULTRAFAST_MODELS`].
 pub fn split_tier_suffix(model: &str) -> Option<(&str, ServiceTier)> {
@@ -104,11 +146,21 @@ pub fn split_tier_suffix(model: &str) -> Option<(&str, ServiceTier)> {
     is_allowed_model(base).then_some((base, ServiceTier::Priority))
 }
 
-/// Local tier-suffixed names advertised next to a registered model.
+/// Local tier- and persistent-suffixed names advertised next to a registered
+/// model.
 pub fn tier_model_variants(model: &str) -> Vec<String> {
     let mut variants = vec![format!("{model}{FAST_SUFFIX}")];
     if ULTRAFAST_MODELS.contains(&model) {
         variants.push(format!("{model}{ULTRAFAST_SUFFIX}"));
+    }
+    if supports_persistent_reasoning(model) {
+        let tiered = variants.clone();
+        variants.push(format!("{model}{PERSISTENT_SUFFIX}"));
+        variants.extend(
+            tiered
+                .into_iter()
+                .map(|variant| format!("{variant}{PERSISTENT_SUFFIX}")),
+        );
     }
     variants
 }
@@ -124,14 +176,20 @@ pub fn service_tier_for_model(model: &str, tier: ServiceTier) -> ServiceTier {
 }
 
 fn resolve_tier_model_alias(model: &str) -> ResolvedModel {
+    let (model, persistent) = match split_persistent_suffix(model) {
+        Some(named) => (named, true),
+        None => (model, false),
+    };
     match split_tier_suffix(model) {
         Some((base, tier)) => ResolvedModel {
             model: base.to_string(),
             service_tier: Some(tier),
+            persistent,
         },
         None => ResolvedModel {
             model: model.to_string(),
             service_tier: None,
+            persistent,
         },
     }
 }
@@ -168,10 +226,15 @@ fn resolve_with_model_override(model: &str, override_model: Option<&str>) -> Res
         .service_tier
         .or(requested.service_tier)
         .map(|tier| service_tier_for_model(&resolved.model, tier));
+    // Like a tier, a requested `-persistent` carries over to the override model
+    // only when that model offers persistent reasoning.
+    let persistent = (resolved.persistent || requested.persistent)
+        && supports_persistent_reasoning(&resolved.model);
 
     ResolvedModel {
         model: resolved.model,
         service_tier,
+        persistent,
     }
 }
 
@@ -257,7 +320,7 @@ pub fn is_valid_model_for_codex(model: &str) -> bool {
     if is_allowed_model(model) {
         return true;
     }
-    if split_tier_suffix(model).is_some() {
+    if split_tier_suffix(model).is_some() || split_persistent_suffix(model).is_some() {
         return true;
     }
     MODEL_ALIASES.iter().any(|(alias, _)| *alias == model)
@@ -477,7 +540,14 @@ mod tests {
             ["gpt-6.2-sol-fast", "gpt-6.2-sol-ultrafast"]
         );
         assert_eq!(tier_model_variants("gpt-6-sol"), ["gpt-6-sol-fast"]);
-        assert_eq!(tier_model_variants("gpt-6.3-astra"), ["gpt-6.3-astra-fast"]);
+        assert_eq!(
+            tier_model_variants("gpt-6.3-astra"),
+            [
+                "gpt-6.3-astra-fast",
+                "gpt-6.3-astra-persistent",
+                "gpt-6.3-astra-fast-persistent",
+            ]
+        );
     }
 
     #[test]
@@ -551,6 +621,128 @@ mod tests {
             let r = resolve_with_model_override(requested, *override_model);
             assert_eq!(r.model, *model, "{requested} + {override_model:?}");
             assert_eq!(&r.service_tier, tier, "{requested} + {override_model:?}");
+        }
+    }
+
+    #[test]
+    fn persistent_suffix_selects_persistent_reasoning() {
+        for (name, model, tier) in [
+            ("gpt-6.3-astra-persistent", "gpt-6.3-astra", None),
+            (
+                "gpt-6.3-astra-fast-persistent",
+                "gpt-6.3-astra",
+                Some(ServiceTier::Priority),
+            ),
+        ] {
+            assert!(is_valid_model_for_codex(name), "{name}");
+            let r = resolve_with_model_override(name, None);
+            assert_eq!(r.model, model, "{name}");
+            assert_eq!(r.service_tier, tier, "{name}");
+            assert!(r.persistent, "{name}");
+            assert!(assert_allowed_model(&r.model).is_ok(), "{name}");
+        }
+        for name in ["gpt-6.3-astra", "gpt-6.3-astra-fast"] {
+            assert!(
+                !resolve_with_model_override(name, None).persistent,
+                "{name}"
+            );
+        }
+    }
+
+    #[test]
+    fn persistent_suffix_is_rejected_where_it_does_not_apply() {
+        for name in [
+            "gpt-6.2-astra-persistent",
+            "gpt-6-sol-fast-persistent",
+            "gpt-6.3-astra-persistent-fast",
+            "gpt-6.3-astra-persistent-persistent",
+            "gpt-6.3-astra-ultrafast-persistent",
+            "-persistent",
+        ] {
+            assert!(!is_valid_model_for_codex(name), "{name}");
+            assert_eq!(split_persistent_suffix(name), None, "{name}");
+            assert!(
+                !resolve_with_model_override(name, None).persistent,
+                "{name}"
+            );
+        }
+    }
+
+    #[test]
+    fn persistent_carries_to_an_override_model_only_where_offered() {
+        for (requested, override_model, model, tier, persistent) in [
+            (
+                "gpt-6.3-astra-persistent",
+                Some("gpt-6.2-sol"),
+                "gpt-6.2-sol",
+                None,
+                false,
+            ),
+            (
+                "gpt-6-sol",
+                Some("gpt-6.3-astra-persistent"),
+                "gpt-6.3-astra",
+                None,
+                true,
+            ),
+            (
+                "gpt-6.3-astra-persistent",
+                Some("gpt-6.3-astra-fast"),
+                "gpt-6.3-astra",
+                Some(ServiceTier::Priority),
+                true,
+            ),
+        ] {
+            let r = resolve_with_model_override(requested, override_model);
+            assert_eq!(r.model, model, "{requested}");
+            assert_eq!(r.service_tier, tier, "{requested}");
+            assert_eq!(r.persistent, persistent, "{requested}");
+        }
+    }
+
+    #[test]
+    fn effort_for_model_drops_persistent_where_unsupported() {
+        let tests = [
+            (
+                "gpt-6.3-astra",
+                Some(Effort::Persistent),
+                Some(Effort::High),
+                Some(Effort::Persistent),
+            ),
+            (
+                "gpt-6.2-astra",
+                Some(Effort::Persistent),
+                Some(Effort::High),
+                Some(Effort::High),
+            ),
+            ("gpt-6.2-astra", Some(Effort::Persistent), None, None),
+            (
+                "gpt-6.2-astra",
+                Some(Effort::Persistent),
+                Some(Effort::Persistent),
+                None,
+            ),
+            (
+                "gpt-6.2-astra",
+                Some(Effort::Max),
+                Some(Effort::Low),
+                Some(Effort::Max),
+            ),
+            ("gpt-6.2-astra", None, Some(Effort::Low), None),
+        ];
+        for (model, effort, requested, expected) in tests {
+            assert_eq!(
+                effort_for_model(model, effort.clone(), requested.clone()),
+                expected,
+                "{model} {effort:?} {requested:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn persistent_models_are_registered() {
+        for model in PERSISTENT_MODELS {
+            assert!(ALLOWED_MODELS.contains(model), "{model}");
         }
     }
 

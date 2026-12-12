@@ -3,7 +3,8 @@ use serde_json::{Map, Value, json};
 
 use crate::providers::codex::translate::{
     model_allowlist::{
-        allowed_models_display, assert_allowed_model, resolve_model_request, uses_responses_lite,
+        allowed_models_display, assert_allowed_model, effort_for_model, resolve_model_request,
+        uses_responses_lite,
     },
     request::{Effort, resolve_effort_override, to_codex_effort},
 };
@@ -103,15 +104,26 @@ fn translate_request_with_override(
             ));
         }
     };
-    let effort = resolve_effort_override(request_effort, effort_override).map_err(|error| {
-        ChatError::new(
-            StatusCode::INTERNAL_SERVER_ERROR,
-            "api_error",
-            error.to_string(),
-            None,
-            None,
-        )
-    })?;
+    let effort =
+        resolve_effort_override(request_effort.clone(), effort_override).map_err(|error| {
+            ChatError::new(
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "api_error",
+                error.to_string(),
+                None,
+                None,
+            )
+        })?;
+    // A `-persistent` model name wins over the requested and configured effort.
+    let effort = effort_for_model(
+        &resolved.model,
+        if resolved.persistent {
+            Some(Effort::Persistent)
+        } else {
+            effort
+        },
+        request_effort,
+    );
 
     let mut text = Map::from_iter([("verbosity".to_string(), json!("low"))]);
     if let Some(format) = translate_response_format(object.get("response_format"))? {
@@ -298,7 +310,7 @@ fn parse_effort(value: &str) -> Result<Option<Effort>, ChatError> {
     to_codex_effort(Some(value)).map(Some).ok_or_else(|| {
         ChatError::invalid(
             format!(
-                "Invalid reasoning effort '{value}'. Supported: none, low, medium, high, xhigh, max"
+                "Invalid reasoning effort '{value}'. Supported: none, low, medium, high, xhigh, max, persistent"
             ),
             Some("reasoning_effort"),
             Some("unsupported_value"),
@@ -455,6 +467,52 @@ mod tests {
         assert_eq!(translated.upstream["stream"], true);
         assert_eq!(translated.upstream["reasoning"]["effort"], "medium");
         assert_eq!(translated.upstream["reasoning"]["context"], "all_turns");
+    }
+
+    #[test]
+    fn persistent_reasoning_uses_the_codex_wire_name() {
+        for (model, effort, upstream_model, expected) in [
+            (
+                "gpt-6.3-astra",
+                Some("persistent"),
+                "gpt-6.3-astra",
+                Some("disabled"),
+            ),
+            (
+                "gpt-6.3-astra-persistent",
+                None,
+                "gpt-6.3-astra",
+                Some("disabled"),
+            ),
+            (
+                "gpt-6.3-astra-persistent",
+                Some("low"),
+                "gpt-6.3-astra",
+                Some("disabled"),
+            ),
+            ("gpt-6.2-astra", Some("persistent"), "gpt-6.2-astra", None),
+            ("gpt-6.3-astra", Some("high"), "gpt-6.3-astra", Some("high")),
+        ] {
+            let mut body = base();
+            body["model"] = json!(model);
+            if let Some(effort) = effort {
+                body["reasoning_effort"] = json!(effort);
+            }
+            let translated = translate_request(body).unwrap();
+            assert_eq!(translated.upstream["model"], upstream_model, "{model}");
+            assert_eq!(
+                translated.upstream["reasoning"]
+                    .get("effort")
+                    .and_then(Value::as_str),
+                expected,
+                "{model} {effort:?}"
+            );
+        }
+
+        let mut body = base();
+        body["reasoning_effort"] = json!("forever");
+        let error = translate_request(body).unwrap_err();
+        assert!(error.message.contains("persistent"), "{}", error.message);
     }
 
     #[test]

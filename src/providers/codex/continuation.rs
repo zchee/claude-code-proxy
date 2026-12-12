@@ -4,6 +4,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 use crate::request_identity::ConversationIdentity;
 
+use super::translate::persistent::persistent_context_tail_len;
 use super::translate::request::{ResponsesInputItem, ResponsesRequest};
 
 const TTL_MS: u64 = 30 * 60 * 1000;
@@ -345,7 +346,9 @@ pub(crate) fn record_continuation_for_owner(
             return;
         }
     };
-    let mut transcript: Vec<ResponsesInputItem> = request_body.input.clone();
+    let input = &request_body.input;
+    let recorded = input.len() - persistent_context_tail_len(input);
+    let mut transcript: Vec<ResponsesInputItem> = input[..recorded].to_vec();
     transcript.extend_from_slice(output_items);
 
     let transcript_json = serde_json::to_string(&transcript).unwrap_or_default();
@@ -655,7 +658,7 @@ fn evict_oldest(registry: &mut ContinuationRegistry) {
 
 #[cfg(test)]
 mod tests {
-    use super::super::translate::request::ResponsesFunctionCallOutput;
+    use super::super::translate::request::{ResponsesContentPart, ResponsesFunctionCallOutput};
     use super::*;
     use serde_json::json;
 
@@ -743,6 +746,39 @@ mod tests {
         assert_eq!(
             legacy_missing.disabled_reason.as_deref(),
             Some("missing_session")
+        );
+    }
+
+    #[test]
+    fn persistent_context_tail_is_left_out_so_the_next_request_still_continues() {
+        use crate::providers::codex::translate::persistent::current_time_reminder;
+        let _registry_guard = lock_registry();
+        let owner = main_owner("session-persistent");
+        let reminder = |second: i64| {
+            current_time_reminder(jiff::Timestamp::from_second(1_797_000_000 + second).unwrap())
+        };
+        let first = request_with_input(vec![input("one"), reminder(0)], None);
+        let reservation = continuation_candidate_for_owner(Some(&owner), &first, true);
+        let output = vec![ResponsesInputItem::Message {
+            role: "assistant".into(),
+            content: vec![ResponsesContentPart::OutputText {
+                text: "working".into(),
+            }],
+        }];
+        record_continuation_for_owner(&reservation, &first, Some("resp_p1"), Some(7), &output);
+
+        // Claude Code replays the transcript without the earlier reminder; the
+        // proxy appends a fresh one after the new input.
+        let next = request_with_input(
+            vec![input("one"), output[0].clone(), input("two"), reminder(5)],
+            None,
+        );
+        let next_reservation = continuation_candidate_for_owner(Some(&owner), &next, true);
+        let candidate = next_reservation.candidate();
+        assert_eq!(candidate.previous_response_id.as_deref(), Some("resp_p1"));
+        assert_eq!(
+            serde_json::to_value(candidate.input_delta.as_ref().unwrap()).unwrap(),
+            serde_json::to_value(vec![input("two"), reminder(5)]).unwrap()
         );
     }
 

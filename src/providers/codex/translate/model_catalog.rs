@@ -21,6 +21,8 @@ use serde::Deserialize;
 const MAX_CACHE_BYTES: u64 = 8 * 1024 * 1024;
 const MAX_MODELS: usize = 4096;
 const CHECK_INTERVAL: Duration = Duration::from_secs(1);
+const MAX_TURN_BUDGET_TEXT_BYTES: usize = 64 * 1024;
+const DEADLINE_PLACEHOLDER: &str = "{{ deadline }}";
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CatalogModel {
@@ -28,6 +30,38 @@ pub struct CatalogModel {
     pub use_responses_lite: bool,
     pub supported_in_api: bool,
     pub listed: bool,
+    pub persistent_turn_budget: Option<PersistentTurnBudget>,
+}
+
+/// The time budget the Codex CLI gives a persistent-reasoning turn, from the
+/// model's `model_messages.persistent_turn_budget`: developer instructions, a
+/// deadline sentence with a `{{ deadline }}` placeholder, the budget length,
+/// and how often the deadline moves forward.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+pub struct PersistentTurnBudget {
+    pub instructions: String,
+    pub deadline_template: String,
+    pub budget_seconds: u32,
+    #[serde(default)]
+    pub refresh_interval_seconds: Option<u32>,
+}
+
+impl PersistentTurnBudget {
+    fn is_usable(&self) -> bool {
+        !self.instructions.trim().is_empty()
+            && self.instructions.len() <= MAX_TURN_BUDGET_TEXT_BYTES
+            && self.deadline_template.len() <= MAX_TURN_BUDGET_TEXT_BYTES
+            && self.deadline_template.contains(DEADLINE_PLACEHOLDER)
+            && self.budget_seconds > 0
+            && self.refresh_interval_seconds != Some(0)
+    }
+
+    /// The deadline sentence for `deadline`, already formatted as the Codex CLI
+    /// formats times.
+    pub fn deadline_message(&self, deadline: &str) -> String {
+        self.deadline_template
+            .replace(DEADLINE_PLACEHOLDER, deadline)
+    }
 }
 
 #[derive(Deserialize)]
@@ -42,6 +76,16 @@ struct CacheModel {
     use_responses_lite: bool,
     supported_in_api: bool,
     visibility: Visibility,
+    #[serde(default)]
+    model_messages: Option<serde_json::Value>,
+}
+
+/// A malformed or unusable budget is ignored rather than hiding the model.
+fn parse_turn_budget(model_messages: Option<&serde_json::Value>) -> Option<PersistentTurnBudget> {
+    let budget = model_messages?.get("persistent_turn_budget")?;
+    serde_json::from_value::<PersistentTurnBudget>(budget.clone())
+        .ok()
+        .filter(PersistentTurnBudget::is_usable)
 }
 
 #[derive(Deserialize)]
@@ -83,6 +127,7 @@ fn valid_slug(slug: &str) -> bool {
             .all(|c| c.is_ascii_alphanumeric() || matches!(c, b'-' | b'_' | b'.'))
         && !slug.ends_with("-fast")
         && !slug.ends_with("-ultrafast")
+        && !slug.ends_with("-persistent")
         && !crate::registry::is_anthropic_alias(slug)
         && !crate::registry::is_cursor_model(slug)
 }
@@ -104,6 +149,7 @@ fn parse_catalog(bytes: &[u8]) -> Option<Vec<CatalogModel>> {
             .filter_map(|value| serde_json::from_value::<CacheModel>(value).ok())
             .filter(|model| valid_slug(&model.slug) && seen.insert(model.slug.clone()))
             .map(|model| CatalogModel {
+                persistent_turn_budget: parse_turn_budget(model.model_messages.as_ref()),
                 listed: matches!(model.visibility, Visibility::List),
                 slug: model.slug,
                 use_responses_lite: model.use_responses_lite,
@@ -199,6 +245,76 @@ mod tests {
     }
 
     #[test]
+    fn reads_a_usable_persistent_turn_budget_and_ignores_a_broken_one() {
+        let budget = |value: serde_json::Value| {
+            json!({"slug":"gpt-p","supported_in_api":true,"visibility":"list",
+                "model_messages":{"persistent_turn_budget":value}})
+        };
+        let good = json!({
+            "instructions":"Be persistent.",
+            "deadline_template":"The task deadline is {{ deadline }}.",
+            "budget_seconds":86400,
+            "refresh_interval_seconds":43200
+        });
+        let mut no_placeholder = good.clone();
+        no_placeholder["deadline_template"] = json!("No deadline here.");
+        let mut zero_budget = good.clone();
+        zero_budget["budget_seconds"] = json!(0);
+        let mut zero_refresh = good.clone();
+        zero_refresh["refresh_interval_seconds"] = json!(0);
+        let mut blank = good.clone();
+        blank["instructions"] = json!("  ");
+        let mut no_refresh = good.clone();
+        no_refresh
+            .as_object_mut()
+            .unwrap()
+            .remove("refresh_interval_seconds");
+
+        let tests = [
+            ("success: complete budget", good, Some(Some(43_200))),
+            ("success: refresh is optional", no_refresh, Some(None)),
+            ("error: template without placeholder", no_placeholder, None),
+            ("error: zero budget", zero_budget, None),
+            ("error: zero refresh interval", zero_refresh, None),
+            ("error: blank instructions", blank, None),
+            ("error: wrong type", json!("24h"), None),
+        ];
+        for (name, value, expected) in tests {
+            let bytes = serde_json::to_vec(&json!({"models":[budget(value)]})).unwrap();
+            let models = parse_catalog(&bytes).unwrap();
+            assert_eq!(models.len(), 1, "{name}: the model stays listed");
+            let parsed = models[0].persistent_turn_budget.as_ref();
+            assert_eq!(
+                parsed.map(|budget| budget.refresh_interval_seconds),
+                expected,
+                "{name}"
+            );
+        }
+
+        let models = parse_catalog(
+            br#"{"models":[
+            {"slug":"gpt-plain","supported_in_api":true,"visibility":"list"}
+        ]}"#,
+        )
+        .unwrap();
+        assert_eq!(models[0].persistent_turn_budget, None);
+    }
+
+    #[test]
+    fn deadline_message_fills_the_placeholder() {
+        let budget = PersistentTurnBudget {
+            instructions: "x".to_string(),
+            deadline_template: "The task deadline is {{ deadline }}.".to_string(),
+            budget_seconds: 1,
+            refresh_interval_seconds: None,
+        };
+        assert_eq!(
+            budget.deadline_message("2026-12-13 00:00:00 UTC"),
+            "The task deadline is 2026-12-13 00:00:00 UTC."
+        );
+    }
+
+    #[test]
     fn rejects_reserved_or_unsafe_slugs() {
         for slug in [
             "",
@@ -207,6 +323,7 @@ mod tests {
             "gpt-test[1m]",
             "gpt-test-fast",
             "gpt-test-ultrafast",
+            "gpt-test-persistent",
             "opus",
             "claude-sonnet-5",
             "cursor",

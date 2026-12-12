@@ -330,3 +330,195 @@ async fn catalog_drives_discovery_routing_tiers_and_lanes_in_actual_process() {
     assert!(listing.contains("gpt-6.1-terra"));
     upstream_task.abort();
 }
+
+type Captured = tokio::sync::mpsc::UnboundedReceiver<Value>;
+
+/// Starts the proxy against a loopback upstream that records each request body.
+async fn start_proxy_with_capture(dir: &TempDir) -> (Proxy, String, Captured) {
+    let (tx, rx) = tokio::sync::mpsc::unbounded_channel();
+    let upstream = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let upstream_addr = upstream.local_addr().unwrap();
+    let app = Router::new().route(
+        "/responses",
+        post(move |Json(body): Json<Value>| {
+            let tx = tx.clone();
+            async move {
+                tx.send(body.clone()).unwrap();
+                let item = json!({"type":"message","id":"msg_fixture","role":"assistant","status":"completed",
+                    "content":[{"type":"output_text","text":"synthetic ok","annotations":[]}]});
+                let completed = json!({"type":"response.completed","response":{
+                    "id":"resp-fixture","object":"response","status":"completed","model":body["model"],
+                    "output":[item],"usage":{"input_tokens":1,"output_tokens":1,"total_tokens":2}}});
+                let added = json!({"type":"response.output_item.added","output_index":0,"item":item});
+                let delta = json!({"type":"response.output_text.delta","output_index":0,"content_index":0,"delta":"synthetic ok"});
+                let done = json!({"type":"response.output_item.done","output_index":0,"item":item});
+                (
+                    [("content-type", "text/event-stream")],
+                    format!("data: {added}\n\ndata: {delta}\n\ndata: {done}\n\ndata: {completed}\n\n"),
+                )
+            }
+        }),
+    );
+    tokio::spawn(async move {
+        axum::serve(upstream, app).await.unwrap();
+    });
+    std::fs::create_dir_all(dir.path().join("codex")).unwrap();
+    std::fs::write(
+        dir.path().join("codex/auth.json"),
+        r#"{"access":"synthetic-access","refresh":"synthetic-refresh","expires":4102444800000}"#,
+    )
+    .unwrap();
+    let reservation = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = reservation.local_addr().unwrap().port();
+    drop(reservation);
+    let mut proxy = Proxy(
+        command(dir)
+            .args(["serve", "--no-monitor", "--port", &port.to_string()])
+            .env(
+                "CCP_CODEX_BASE_URL",
+                format!("http://{upstream_addr}/responses"),
+            )
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()
+            .unwrap(),
+    );
+    let url = format!("http://127.0.0.1:{port}");
+    let client = reqwest::Client::builder().no_proxy().build().unwrap();
+    for _ in 0..150 {
+        assert!(proxy.0.try_wait().unwrap().is_none(), "proxy exited");
+        if client.get(format!("{url}/healthz")).send().await.is_ok() {
+            return (proxy, url, rx);
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    panic!("proxy did not start");
+}
+
+fn developer_texts(body: &Value) -> Vec<String> {
+    body["input"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|item| item["role"] == "developer")
+        .flat_map(|item| item["content"].as_array().cloned().unwrap_or_default())
+        .filter_map(|part| part["text"].as_str().map(str::to_string))
+        .collect()
+}
+
+#[tokio::test]
+async fn persistent_model_carries_the_codex_turn_budget_and_time_in_actual_process() {
+    let dir = TempDir::new().unwrap();
+    std::fs::write(
+        dir.path().join("models_cache.json"),
+        serde_json::to_vec(&json!({"models":[{
+            "slug":"gpt-6.3-astra","supported_in_api":true,"visibility":"list","use_responses_lite":true,
+            "model_messages":{"persistent_turn_budget":{
+                "instructions":"Synthetic budget instructions.",
+                "deadline_template":"The task deadline is {{ deadline }}.",
+                "budget_seconds":86400,
+                "refresh_interval_seconds":43200
+            }}
+        }]}))
+        .unwrap(),
+    )
+    .unwrap();
+    let (_proxy, url, mut rx) = start_proxy_with_capture(&dir).await;
+    let client = reqwest::Client::builder()
+        .no_proxy()
+        .timeout(Duration::from_secs(10))
+        .build()
+        .unwrap();
+    let send = |messages: Value| {
+        client
+            .post(format!("{url}/v1/messages"))
+            .header("x-claude-code-session-id", "persistent-session")
+            .json(
+                &json!({"model":"gpt-6.3-astra-persistent","max_tokens":64,"stream":false,
+                "messages":messages}),
+            )
+            .send()
+    };
+
+    let first_turn = json!([{"role":"user","content":"keep going"}]);
+    let response = send(first_turn).await.unwrap();
+    assert!(
+        response.status().is_success(),
+        "{}",
+        response.text().await.unwrap()
+    );
+    let first = tokio::time::timeout(Duration::from_secs(5), rx.recv())
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(first["model"], "gpt-6.3-astra");
+    assert_eq!(first["reasoning"]["effort"], "disabled");
+    let texts = developer_texts(&first);
+    let [.., budget, reminder] = texts.as_slice() else {
+        panic!("missing persistent context: {texts:?}");
+    };
+    assert!(
+        budget.starts_with(
+            "<developer_instructions>Synthetic budget instructions.</developer_instructions>\n\nThe task deadline is "
+        ),
+        "{budget}"
+    );
+    assert!(
+        reminder.starts_with("<current_time_reminder>It is "),
+        "{reminder}"
+    );
+    let input = first["input"].as_array().unwrap();
+    assert_eq!(
+        input[input.len() - 1]["content"][0]["text"],
+        reminder.as_str()
+    );
+
+    // A tool result continues the same turn, so the deadline does not move
+    // even though the clock does.
+    tokio::time::sleep(Duration::from_millis(1100)).await;
+    let same_turn = json!([
+        {"role":"user","content":"keep going"},
+        {"role":"assistant","content":[{"type":"tool_use","id":"t1","name":"Bash","input":{"command":"true"}}]},
+        {"role":"user","content":[{"type":"tool_result","tool_use_id":"t1","content":"ok"}]}
+    ]);
+    let response = send(same_turn).await.unwrap();
+    assert!(
+        response.status().is_success(),
+        "{}",
+        response.text().await.unwrap()
+    );
+    let second = tokio::time::timeout(Duration::from_secs(5), rx.recv())
+        .await
+        .unwrap()
+        .unwrap();
+    let second_texts = developer_texts(&second);
+    let [.., second_budget, second_reminder] = second_texts.as_slice() else {
+        panic!("missing persistent context: {second_texts:?}");
+    };
+    assert_eq!(second_budget, budget);
+    assert_ne!(second_reminder, reminder);
+
+    // A model without `-persistent` gets neither.
+    let response = client
+        .post(format!("{url}/v1/messages"))
+        .json(
+            &json!({"model":"gpt-6.3-astra","max_tokens":64,"stream":false,
+            "messages":[{"role":"user","content":"hello"}]}),
+        )
+        .send()
+        .await
+        .unwrap();
+    assert!(response.status().is_success());
+    let plain = tokio::time::timeout(Duration::from_secs(5), rx.recv())
+        .await
+        .unwrap()
+        .unwrap();
+    assert!(plain["reasoning"].get("effort").is_none(), "{plain}");
+    assert!(
+        developer_texts(&plain)
+            .iter()
+            .all(|text| !text.contains("current_time_reminder") && !text.contains("task deadline")),
+        "{plain}"
+    );
+}

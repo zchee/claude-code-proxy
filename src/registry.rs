@@ -497,6 +497,7 @@ mod tests {
             "gpt-6-sol-ultrafast",
             "gpt-6-luna-ultrafast",
             "gpt-6.3-astra-ultrafast",
+            "gpt-6.2-astra-persistent",
         ] {
             assert!(
                 registry.provider_for_model(model, None).is_none(),
@@ -649,6 +650,9 @@ mod tests {
             "gpt-6.2-sol-fast",
             "gpt-6.3-astra",
             "gpt-6.3-astra-fast",
+            "gpt-6.3-astra-persistent",
+            "gpt-6.3-astra-fast-persistent",
+            "gpt-6.3-astra-persistent[1m]",
         ] {
             assert_eq!(
                 registry.provider_for_model(model, None).unwrap().name(),

@@ -21,9 +21,10 @@ use crate::traffic::{
 use super::client::{CodexError, CodexHttpClient};
 use super::translate::model_allowlist::{
     MODEL_ALIASES, allowed_models_display, assert_allowed_model, full_lane_web_search_model,
-    service_tier_for_model, split_tier_suffix, uses_responses_lite_with_full_lane,
+    service_tier_for_model, split_persistent_suffix, split_tier_suffix,
+    supports_persistent_reasoning, uses_responses_lite_with_full_lane,
 };
-use super::translate::request::ServiceTier;
+use super::translate::request::{Effort, ServiceTier};
 
 pub struct CodexNativeBackend {
     client: Arc<CodexHttpClient>,
@@ -96,7 +97,7 @@ pub fn validate_native_request_model(body: &Value) -> Result<String, Response> {
                 None,
             )
         })?;
-    let (resolved, _) = resolve_native_model(&requested);
+    let (resolved, _, _) = resolve_native_model(&requested);
     if let Err(error) = assert_allowed_model(&resolved) {
         return Err(openai_error(
             StatusCode::BAD_REQUEST,
@@ -120,13 +121,14 @@ fn shape_native_request(body: &mut Value, full_lane: bool) -> Result<NativeResol
         .as_object_mut()
         .expect("validated native Responses body must be an object");
 
-    let (mut model, service_tier) = resolve_native_model(&requested);
+    let (mut model, service_tier, persistent) = resolve_native_model(&requested);
 
     let hosted_web_search = has_native_hosted_web_search(object);
     if hosted_web_search {
         model = full_lane_web_search_model(&model).to_string();
     }
     object.insert("model".to_string(), Value::String(model.clone()));
+    shape_native_persistent_effort(object, &model, persistent);
     if let Some(tier) = service_tier
         && !object.contains_key("service_tier")
     {
@@ -147,7 +149,40 @@ fn shape_native_request(body: &mut Value, full_lane: bool) -> Result<NativeResol
     })
 }
 
-fn resolve_native_model(requested: &str) -> (String, Option<ServiceTier>) {
+/// Sends persistent reasoning in the Codex backend's wire form. A `-persistent`
+/// model name selects it over any effort the request carries, as on the other
+/// routes. The `persistent` effort name becomes `disabled`, the name the backend
+/// uses; on a model without persistent reasoning that effort is dropped, so the
+/// upstream applies the model's default effort.
+fn shape_native_persistent_effort(object: &mut Map<String, Value>, model: &str, persistent: bool) {
+    let supported = supports_persistent_reasoning(model);
+    if persistent && supported {
+        let reasoning = object.entry("reasoning").or_insert_with(|| json!({}));
+        if !reasoning.is_object() {
+            *reasoning = json!({});
+        }
+        if let Some(reasoning) = reasoning.as_object_mut() {
+            reasoning.insert("effort".to_string(), json!(Effort::Persistent));
+        }
+        return;
+    }
+    let Some(reasoning) = object.get_mut("reasoning").and_then(Value::as_object_mut) else {
+        return;
+    };
+    if reasoning.get("effort").and_then(Value::as_str) == Some("persistent") {
+        if supported {
+            reasoning.insert("effort".to_string(), json!(Effort::Persistent));
+        } else {
+            reasoning.remove("effort");
+        }
+    }
+}
+
+fn resolve_native_model(requested: &str) -> (String, Option<ServiceTier>, bool) {
+    let (requested, persistent) = match split_persistent_suffix(requested) {
+        Some(named) => (named, true),
+        None => (requested, false),
+    };
     let (requested, service_tier) = match split_tier_suffix(requested) {
         Some((base, tier)) => (base, Some(tier)),
         None => (requested, None),
@@ -157,7 +192,7 @@ fn resolve_native_model(requested: &str) -> (String, Option<ServiceTier>) {
         .find(|(alias, _)| *alias == requested)
         .map(|(_, target)| *target)
         .unwrap_or(requested);
-    (model.to_string(), service_tier)
+    (model.to_string(), service_tier, persistent)
 }
 
 fn has_native_hosted_web_search(object: &Map<String, Value>) -> bool {
@@ -779,6 +814,71 @@ mod tests {
         }));
         shape_native_request(&mut explicit, false).unwrap();
         assert_eq!(explicit["service_tier"], "priority");
+    }
+
+    #[test]
+    fn native_request_maps_persistent_reasoning_to_the_codex_wire_name() {
+        for (body, model, tier, reasoning) in [
+            (
+                json!({"model":"gpt-6.3-astra-persistent","input":[]}),
+                "gpt-6.3-astra",
+                None,
+                Some(json!({"effort":"disabled"})),
+            ),
+            (
+                json!({"model":"gpt-6.3-astra-fast-persistent","reasoning":{"summary":"auto"},"input":[]}),
+                "gpt-6.3-astra",
+                Some("priority"),
+                Some(json!({"effort":"disabled","summary":"auto"})),
+            ),
+            (
+                json!({"model":"gpt-6.3-astra-persistent","reasoning":{"effort":"high"},"input":[]}),
+                "gpt-6.3-astra",
+                None,
+                Some(json!({"effort":"disabled"})),
+            ),
+            (
+                json!({"model":"gpt-6.3-astra-persistent","reasoning":null,"input":[]}),
+                "gpt-6.3-astra",
+                None,
+                Some(json!({"effort":"disabled"})),
+            ),
+            (
+                json!({"model":"gpt-6.3-astra","reasoning":{"effort":"high"},"input":[]}),
+                "gpt-6.3-astra",
+                None,
+                Some(json!({"effort":"high"})),
+            ),
+            (
+                json!({"model":"gpt-6.3-astra","reasoning":{"effort":"persistent"},"input":[]}),
+                "gpt-6.3-astra",
+                None,
+                Some(json!({"effort":"disabled"})),
+            ),
+            (
+                json!({"model":"gpt-6.2-astra","reasoning":{"effort":"persistent","summary":"auto"},"input":[]}),
+                "gpt-6.2-astra",
+                None,
+                Some(json!({"summary":"auto"})),
+            ),
+            (
+                json!({"model":"gpt-6.3-astra","input":[]}),
+                "gpt-6.3-astra",
+                None,
+                None,
+            ),
+        ] {
+            let mut body = request(body);
+            let resolved = shape_native_request(&mut body, false).unwrap();
+            assert_eq!(resolved.model, model);
+            assert_eq!(body["model"], model);
+            assert_eq!(body.get("service_tier").and_then(Value::as_str), tier);
+            assert_eq!(body.get("reasoning").cloned(), reasoning, "{body}");
+        }
+
+        let mut body = request(json!({"model":"gpt-6.2-astra-persistent","input":[]}));
+        let response = shape_native_request(&mut body, false).err().unwrap();
+        assert_eq!(response.status(), StatusCode::BAD_REQUEST);
     }
 
     #[test]

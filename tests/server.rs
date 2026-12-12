@@ -1765,10 +1765,13 @@ async fn models_endpoint_lists_supported_models() {
         "gpt-6.2-sol-ultrafast",
         "gpt-6.3-astra",
         "gpt-6.3-astra-fast",
+        "gpt-6.3-astra-persistent",
+        "gpt-6.3-astra-fast-persistent",
     ] {
         assert!(ids.contains(&id), "{id}");
     }
     assert!(!ids.contains(&"gpt-6.3-astra-ultrafast"));
+    assert!(!ids.contains(&"gpt-6.2-astra-persistent"));
     assert!(!ids.contains(&"gpt-6-sol-ultrafast"));
     assert!(ids.contains(&"grok-4.6"));
     assert!(ids.contains(&"grok-4.7-build-fast"));

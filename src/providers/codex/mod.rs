@@ -212,6 +212,13 @@ impl CodexProvider {
             monitor.model_resolved(&ctx.req_id, &resolved.model);
         }
 
+        let compact_boundary = is_compact_messages_request(&body);
+        let fork_label = (!compact_boundary)
+            .then(|| claude_ephemeral_fork_label(&body))
+            .flatten();
+        let conversation_identity =
+            fork_isolated_conversation_identity(conversation_identity, fork_label);
+
         let mut translated = match translate_request(
             &body,
             TranslateOptions {
@@ -219,6 +226,8 @@ impl CodexProvider {
                 service_tier: resolved.service_tier.clone(),
                 model: resolved.model.clone(),
                 use_responses_lite,
+                persistent: resolved.persistent,
+                conversation: conversation_identity.clone(),
             },
         ) {
             Ok(t) => t,
@@ -231,12 +240,6 @@ impl CodexProvider {
             }
         };
 
-        let compact_boundary = is_compact_messages_request(&body);
-        let fork_label = (!compact_boundary)
-            .then(|| claude_ephemeral_fork_label(&body))
-            .flatten();
-        let conversation_identity =
-            fork_isolated_conversation_identity(conversation_identity, fork_label);
         let server_compaction_enabled = config::codex_server_compaction();
         let mut compaction_attempt = None;
         if !server_compaction_enabled && let Some(session_id) = ctx.session_id.as_deref() {
@@ -650,6 +653,8 @@ impl Provider for CodexProvider {
                 service_tier: resolved.service_tier.clone(),
                 model: resolved.model.clone(),
                 use_responses_lite,
+                persistent: resolved.persistent,
+                conversation: None,
             },
         ) {
             Ok(t) => t,
@@ -2577,6 +2582,8 @@ mod tests {
                 service_tier: None,
                 model: "gpt-5.6-sol".to_string(),
                 use_responses_lite: true,
+                persistent: false,
+                conversation: None,
             },
         )
         .unwrap();
@@ -2762,6 +2769,8 @@ mod tests {
                             service_tier: None,
                             model: resolved,
                             use_responses_lite: lite,
+                            persistent: false,
+                            conversation: None,
                         },
                     )
                     .unwrap();
@@ -2819,6 +2828,8 @@ mod tests {
                         service_tier: resolved.service_tier,
                         model: resolved.model,
                         use_responses_lite: lite,
+                        persistent: resolved.persistent,
+                        conversation: None,
                     },
                 )
                 .unwrap();
@@ -2880,6 +2891,8 @@ mod tests {
                 service_tier: None,
                 model: "gpt-5.6-sol".to_string(),
                 use_responses_lite: true,
+                persistent: false,
+                conversation: None,
             },
         )
         .unwrap();
