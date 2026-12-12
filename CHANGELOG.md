@@ -5,6 +5,16 @@ description: Release notes for claude-code-proxy.
 
 ## Unreleased
 
+- Codex users can run GPT-6.3 Astra with persistent reasoning, where the
+  model manages its own time on a long task, by selecting
+  `gpt-6.3-astra-persistent` (or `gpt-6.3-astra-fast-persistent`), by
+  setting `CCP_CODEX_EFFORT=persistent`, or by sending the effort
+  `persistent` on the OpenAI-compatible routes. The proxy sends it the way
+  the Codex CLI does. On Claude Code requests it also tells the model its
+  turn's deadline, from the Codex CLI's model cache, and the current UTC
+  time on every request. See the
+  [Codex provider page](https://claude-code-proxy.raine.dev/providers/codex/#persistent-reasoning).
+
 - Codex users can select GPT-6.3 Astra as `gpt-6.3-astra`, and request
   the priority service tier with `gpt-6.3-astra-fast`. It runs on
   Responses Lite by default and on the full lane with `codex.fullLane`.

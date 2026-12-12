@@ -70,6 +70,8 @@ Every registered Codex model also has a local `-fast` form. The proxy removes `-
 
 Models that offer the ultrafast tier also have a local `-ultrafast` form, which requests the ultrafast service tier. Today those are `gpt-6-astra-ultrafast`, `gpt-6.1-sol-ultrafast`, `gpt-6.2-astra-ultrafast`, and `gpt-6.2-sol-ultrafast`. An `-ultrafast` name on any other model is not a registered ID.
 
+Models that offer persistent reasoning also have a `-persistent` form, which can follow a tier suffix. Today those are `gpt-6.3-astra-persistent` and `gpt-6.3-astra-fast-persistent`. See [Persistent reasoning](/providers/codex/#persistent-reasoning).
+
 For Claude Code requests on `/v1/messages`, a configured `codex.serviceTier` or `CCP_CODEX_SERVICE_TIER` override wins over both suffixes. When the forced tier is `ultrafast` and the model does not offer it, the proxy requests priority instead.
 
 ## Gemini fast mode
