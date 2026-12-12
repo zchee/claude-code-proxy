@@ -139,8 +139,8 @@ async fn fetch_sends_the_key_as_a_bearer_token_and_lists_the_prefixed_names() {
     let upstream = upstream(|| axum::Json(tags()).into_response()).await;
     let models = fetch(&client(), &upstream.url, &key()).await.unwrap();
     assert_eq!(models.len(), 6, "{models:?}");
-    assert!(models.contains(&"ollama/glm-5.3-flash".to_string()));
-    assert!(!models.contains(&"ollama/clef:27b".to_string()));
+    assert!(models.iter().any(|name| name == "ollama/glm-5.3-flash"));
+    assert!(!models.iter().any(|name| name == "ollama/clef:27b"));
     let seen = upstream.seen.lock().unwrap();
     assert_eq!(seen.len(), 1);
     assert_eq!(
