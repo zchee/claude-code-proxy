@@ -5,6 +5,13 @@ description: Release notes for claude-code-proxy.
 
 ## Unreleased
 
+- Codex users can select GPT-6.3 Astra as `gpt-6.3-astra`, and request
+  the priority service tier with `gpt-6.3-astra-fast`. It runs on
+  Responses Lite by default and on the full lane with `codex.fullLane`.
+  The Codex catalog offers it no ultrafast tier, so
+  `gpt-6.3-astra-ultrafast` is not a registered ID, and a forced
+  `CCP_CODEX_SERVICE_TIER=ultrafast` reaches it as priority.
+
 - Vertex AI users whose project is on Google's allowlist for Gemini 3.8
   Flash Cyber can use it as `gemini-3.8-flash-cyber`, bare or under
   `vertex/`, and ask for Priority PayGo with `gemini-3.8-flash-cyber-fast`.

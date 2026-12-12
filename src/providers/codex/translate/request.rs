@@ -1295,6 +1295,12 @@ mod tests {
             (
                 Some("ultrafast"),
                 None,
+                "gpt-6.3-astra",
+                Some(ServiceTier::Priority),
+            ),
+            (
+                Some("ultrafast"),
+                None,
                 "gpt-6-astra",
                 Some(ServiceTier::Ultrafast),
             ),

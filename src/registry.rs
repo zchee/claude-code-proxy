@@ -493,7 +493,11 @@ mod tests {
                 "codex"
             );
         }
-        for model in ["gpt-6-sol-ultrafast", "gpt-6-luna-ultrafast"] {
+        for model in [
+            "gpt-6-sol-ultrafast",
+            "gpt-6-luna-ultrafast",
+            "gpt-6.3-astra-ultrafast",
+        ] {
             assert!(
                 registry.provider_for_model(model, None).is_none(),
                 "{model}"
