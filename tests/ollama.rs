@@ -654,7 +654,9 @@ async fn a_success_that_echoes_the_key_reaches_the_client_unchanged_but_no_file_
         .flat_map(|(_, names)| names)
         .collect();
     assert!(
-        names.contains(&"060-ollama-messages-stream-error.json".to_string()),
+        names
+            .iter()
+            .any(|name| name == "060-ollama-messages-stream-error.json"),
         "{names:?}"
     );
     assert_nothing_written_holds_the_key(&home);
