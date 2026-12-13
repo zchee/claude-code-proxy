@@ -2,7 +2,8 @@
 
 Claude Code, powered by **OpenAI Codex**, **Kimi**, **Grok**, **Muse**,
 **OpenCode Go**, **Vertex AI**, **Gemini API**, the **Google AI Ultra plan**,
-**Ollama Cloud**, **Cursor Agent**, **LM Studio**, or a local **GGUF** model.
+**Ollama Cloud**, **Cursor Agent**, **LM Studio**, **vLLM**, or a local **GGUF**
+model.
 
 Docs: <https://claude-code-proxy.raine.dev>
 
@@ -109,6 +110,7 @@ The opt-in Images API returns base64 image data and consumes the signed-in accou
 | Cursor Agent | Cursor account                 | Cursor aliases and `cursor:<model-id>` prefixes |
 | Local GGUF   | Local llama.cpp server         | `local/gguf` when `CCP_LLAMA_PORT` is set       |
 | LM Studio    | LM Studio 0.4.1+ local server  | `lmstudio/<model key>`, listed live from LM Studio |
+| [vLLM](https://claude-code-proxy.raine.dev/providers/vllm/) | A vLLM server, or LiteLLM in front of one | `vllm/<served model name>` when `CCP_VLLM_BASE_URL` is set |
 
 Run `claude-code-proxy models` for the current catalog or
 `claude-code-proxy models --full` for every dynamic Cursor alias.
@@ -169,6 +171,19 @@ Studio's Anthropic-compatible `/v1/messages` unchanged. Set
 `CCP_LMSTUDIO_BASE_URL` for another address, or `CCP_LMSTUDIO_ENABLED=0` to
 turn the provider off. See
 [LM Studio](https://claude-code-proxy.raine.dev/providers/lmstudio/).
+
+## Use a vLLM server
+
+Point the proxy at a vLLM server, or at a gateway such as LiteLLM that serves
+vLLM's Anthropic-compatible `/v1/messages`:
+
+```sh
+CCP_VLLM_BASE_URL=http://127.0.0.1:8000 CCP_VLLM_API_KEY=YOUR_KEY claude-code-proxy serve
+```
+
+The proxy lists every served model as `vllm/<served model name>` from the
+server's `GET /v1/models` and forwards requests unchanged. See
+[vLLM](https://claude-code-proxy.raine.dev/providers/vllm/).
 
 ## Documentation
 

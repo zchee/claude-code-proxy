@@ -20,6 +20,7 @@ The model ID in each request selects its provider. One proxy listener can serve 
 | Every `ollama/<name>`, listed or not; the list is read live from Ollama Cloud | [Ollama Cloud](/providers/ollama/) |
 | `cursor`, Cursor legacy aliases, `cursor:<id>`, `cursor-plan:<id>`, `cursor-ask:<id>` | Cursor Agent |
 | Every `lmstudio/<model key>`, listed from the running LM Studio server | LM Studio |
+| Every `vllm/<served model name>`, listed or not; the list is read from the vLLM server | [vLLM](/providers/vllm/) |
 | Anthropic-style aliases such as `haiku`, `sonnet`, `opus`, `fable`, and registered `claude-*` aliases | The `aliasProvider`, Codex by default |
 
 `muse-spark-1.3-contributor` and `muse-spark-1.2-contributor` are OpenCode Go models and route to OpenCode Go, not to Muse.
