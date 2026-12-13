@@ -5,6 +5,9 @@ use super::*;
 /// Environment variables of one table row.
 type Pairs = &'static [(&'static str, &'static str)];
 
+/// A plain http base URL on another machine.
+const REMOTE: (&str, &str) = ("CCP_VLLM_BASE_URL", "http://hollow-core:4000");
+
 fn env(pairs: &[(&str, &str)]) -> HashMap<String, String> {
     pairs
         .iter()
@@ -200,4 +203,127 @@ fn an_env_off_wins_over_a_broken_block_and_null_counts_as_unset() {
     );
     assert_eq!(on.base_url, DEFAULT_BASE_URL);
     assert!(on.api_key.is_none());
+}
+
+#[test]
+fn plain_http_to_another_host_needs_the_allow_flag() {
+    let refused = error(&[REMOTE], None);
+    assert_eq!(refused.setting, "CCP_VLLM_BASE_URL");
+    assert!(refused.reason.contains("CCP_VLLM_ALLOW_HTTP"), "{refused}");
+
+    let tests: [(&str, Pairs, Option<Value>, &str); 4] = [
+        (
+            "success: env flag",
+            &[REMOTE, ("CCP_VLLM_ALLOW_HTTP", "1")],
+            None,
+            "http://hollow-core:4000",
+        ),
+        (
+            "success: file flag",
+            &[REMOTE],
+            Some(json!({"allowHttp": true})),
+            "http://hollow-core:4000",
+        ),
+        (
+            "success: file flag with a file base URL and a Tailscale address",
+            &[],
+            Some(json!({"allowHttp": true, "baseUrl": "http://100.97.82.106:4000/"})),
+            "http://100.97.82.106:4000",
+        ),
+        (
+            "success: https needs no flag",
+            &[("CCP_VLLM_BASE_URL", "https://hollow-core.example:8443")],
+            None,
+            "https://hollow-core.example:8443",
+        ),
+    ];
+    for (name, pairs, file, expected) in tests {
+        assert_eq!(settings(pairs, file.as_ref()).base_url, expected, "{name}");
+    }
+
+    // The env flag's "off" wins over the file's "on".
+    let off = error(
+        &[REMOTE, ("CCP_VLLM_ALLOW_HTTP", "no")],
+        Some(&json!({"allowHttp": true})),
+    );
+    assert_eq!(off.setting, "CCP_VLLM_BASE_URL");
+
+    // The flag lifts only the https rule, not the shape rules.
+    let allowed = ("CCP_VLLM_ALLOW_HTTP", "1");
+    for (name, base_url, reason) in [
+        (
+            "error: a path",
+            "http://hollow-core:4000/v1",
+            "without a path",
+        ),
+        (
+            "error: user info",
+            "http://user:pw@hollow-core:4000",
+            "user name or password",
+        ),
+    ] {
+        let error = error(&[("CCP_VLLM_BASE_URL", base_url), allowed], None);
+        assert!(error.reason.contains(reason), "{name}: {error}");
+    }
+    let wrong_type = error(&[REMOTE], Some(&json!({"allowHttp": "yes"})));
+    assert_eq!(wrong_type.setting, "vllm.allowHttp");
+}
+
+#[test]
+fn the_allow_flag_is_strict_and_lifts_only_the_https_rule() {
+    // A value that is not a flag fails rather than falling back to the file.
+    for typo in ["disable", "n", "2"] {
+        let error = error(
+            &[REMOTE, ("CCP_VLLM_ALLOW_HTTP", typo)],
+            Some(&json!({"allowHttp": true})),
+        );
+        assert_eq!(error.setting, "CCP_VLLM_ALLOW_HTTP", "{typo}");
+    }
+    // A blank value counts as unset, so the file decides.
+    let blank = settings(
+        &[REMOTE, ("CCP_VLLM_ALLOW_HTTP", " ")],
+        Some(&json!({"allowHttp": true})),
+    );
+    assert_eq!(blank.base_url, "http://hollow-core:4000");
+    // The env "on" wins over the file's "off".
+    let on = settings(
+        &[REMOTE, ("CCP_VLLM_ALLOW_HTTP", "on")],
+        Some(&json!({"allowHttp": false})),
+    );
+    assert_eq!(on.base_url, "http://hollow-core:4000");
+
+    for allow in ["0", "1"] {
+        // Other schemes stay refused, with the old reason.
+        for base_url in ["ftp://hollow-core:21", "file:///tmp/socket"] {
+            let error = error(
+                &[
+                    ("CCP_VLLM_BASE_URL", base_url),
+                    ("CCP_VLLM_ALLOW_HTTP", allow),
+                ],
+                None,
+            );
+            assert!(
+                !error.reason.contains("CCP_VLLM_ALLOW_HTTP"),
+                "{base_url}: {error}"
+            );
+        }
+        // https and loopback http need no flag either way; the scheme is
+        // normalised as for any URL.
+        for (base_url, expected) in [
+            (
+                "HTTPS://hollow-core.example:8443/",
+                "https://hollow-core.example:8443",
+            ),
+            ("HTTP://localhost:4000", "http://localhost:4000"),
+        ] {
+            let resolved = settings(
+                &[
+                    ("CCP_VLLM_BASE_URL", base_url),
+                    ("CCP_VLLM_ALLOW_HTTP", allow),
+                ],
+                None,
+            );
+            assert_eq!(resolved.base_url, expected, "{allow}: {base_url}");
+        }
+    }
 }
