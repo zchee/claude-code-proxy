@@ -10,7 +10,9 @@ description: Release notes for claude-code-proxy.
   server asks for a key), and select a model as
   `vllm/<served model name>`. Requests go to vLLM's Anthropic-compatible
   `/v1/messages` unchanged, the model list is read live from
-  `GET /v1/models`, and token counts are asked of the server. See the
+  `GET /v1/models`, and token counts are asked of the server. A server
+  on another machine that serves plain http, for example over
+  Tailscale, needs `CCP_VLLM_ALLOW_HTTP=1`. See the
   [vLLM provider page](https://claude-code-proxy.raine.dev/providers/vllm/).
 
 - Codex users can run GPT-6.3 Astra with persistent reasoning, where the

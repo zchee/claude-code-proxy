@@ -94,6 +94,7 @@ answers with its own estimate.
 | `CCP_VLLM_BASE_URL` | `vllm.baseUrl` | unset | The server. Setting it turns the provider on. |
 | `CCP_VLLM_ENABLED` | `vllm.enabled` | off | `1`, `true`, `yes`, or `on` turns the provider on, at `http://127.0.0.1:8000` unless a base URL is set; `0`, `false`, `no`, or `off` turns it off even with a base URL. In the file the value is a boolean. |
 | `CCP_VLLM_API_KEY`, then `VLLM_API_KEY` | `vllm.apiKey` | unset | Key sent as `Authorization: Bearer`. |
+| `CCP_VLLM_ALLOW_HTTP` | `vllm.allowHttp` | off | `1`, `true`, `yes`, or `on` allows plain `http` to a host that is not a loopback address. `0`, `false`, `no`, or `off` refuses it; any other value of the variable is an error, so a mistyped "off" does not allow it. In the file the value is a boolean. |
 
 ```json
 {
@@ -106,9 +107,20 @@ answers with its own estimate.
 
 The base URL must be a scheme, a host, and a port only, without `/v1`, and must
 use `https` unless the host is a loopback address, since it receives the key.
-To reach a server on another machine over plain http, forward a local port to
-it, for example with `ssh -L 8000:127.0.0.1:8000 gpu-host`, and use
-`http://127.0.0.1:8000`. An empty value counts as not set. An invalid value
+
+A server on another machine that serves plain http can still be used:
+
+- Over a network that encrypts the traffic itself, such as Tailscale or a
+  WireGuard tunnel, allow plain http for it:
+
+  ```sh
+  export CCP_VLLM_BASE_URL=http://gpu-host:8000 CCP_VLLM_ALLOW_HTTP=1
+  ```
+
+  The key then crosses that network inside the tunnel's encryption only, so
+  allow it only on such a network.
+- Otherwise, forward a local port to the server, for example with
+  `ssh -L 8000:127.0.0.1:8000 gpu-host`, and use `http://127.0.0.1:8000`. An empty value counts as not set. An invalid value
 does not hide the provider: `claude-code-proxy models` and every vLLM request
 report the setting by name.
 
