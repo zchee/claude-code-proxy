@@ -5,6 +5,14 @@ description: Release notes for claude-code-proxy.
 
 ## Unreleased
 
+- A vLLM server, or a gateway in front of one such as LiteLLM, can serve
+  Claude Code: set `CCP_VLLM_BASE_URL` (and `CCP_VLLM_API_KEY` when the
+  server asks for a key), and select a model as
+  `vllm/<served model name>`. Requests go to vLLM's Anthropic-compatible
+  `/v1/messages` unchanged, the model list is read live from
+  `GET /v1/models`, and token counts are asked of the server. See the
+  [vLLM provider page](https://claude-code-proxy.raine.dev/providers/vllm/).
+
 - Codex users can run GPT-6.3 Astra with persistent reasoning, where the
   model manages its own time on a long task, by selecting
   `gpt-6.3-astra-persistent` (or `gpt-6.3-astra-fast-persistent`), by

@@ -55,6 +55,7 @@ export default defineConfig({
             { label: 'Ollama Cloud', slug: 'providers/ollama' },
             { label: 'Cursor Agent', slug: 'providers/cursor-agent' },
             { label: 'LM Studio', slug: 'providers/lmstudio' },
+            { label: 'vLLM', slug: 'providers/vllm' },
           ],
         },
         {

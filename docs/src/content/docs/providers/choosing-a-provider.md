@@ -18,6 +18,7 @@ One `serve` process supports every provider. Choose based on the account you hav
 | [Ollama Cloud](/providers/ollama/) | Ollama account with an API key | Anthropic-compatible Messages, forwarded without protocol translation | `ollama/<name>`, listed live from Ollama Cloud | Ollama's cloud model catalog, tools and streaming as Ollama's compatibility layer supports them |
 | [Cursor Agent](/providers/cursor-agent/) | Cursor account | HTTP/2 Connect stream | Cursor modes and `cursor:<model-id>` prefixes | Dynamic model catalog, effort variants, images, plan and ask modes, session continuation |
 | [LM Studio](/providers/lmstudio/) | None; models run on this machine | Anthropic-compatible Messages, forwarded unchanged | `lmstudio/<model key>`, listed live from LM Studio | Every downloaded LLM, tools and streaming as the model supports them, no subscription |
+| [vLLM](/providers/vllm/) | None; a vLLM server you run, or a gateway such as LiteLLM in front of one | Anthropic-compatible Messages, forwarded unchanged | `vllm/<served model name>`, listed live from the server | Any model vLLM serves, tools and thinking as the server's parsers support them, token counts from the server |
 
 ## Practical guidance
 

@@ -195,6 +195,16 @@ The three URL settings must use `https` (plain `http` only for a loopback host) 
 
 The model list is read from the server on every listing. While a server on a loopback address is stopped, the list comes from `lms ls`, found on `PATH` or in `~/.lmstudio/bin`. `claude-code-proxy models` reads these settings each time it runs; the proxy server reads them at startup. See [LM Studio](/providers/lmstudio/).
 
+## vLLM
+
+| Environment | Config key | Default | Purpose |
+| --- | --- | --- | --- |
+| `CCP_VLLM_BASE_URL` | `vllm.baseUrl` | unset | The vLLM server or the gateway in front of it: a scheme, a host, and a port, `https` unless the host is a loopback address. Setting it turns the provider on. |
+| `CCP_VLLM_ENABLED` | `vllm.enabled` | off | `1`, `true`, `yes`, or `on` turns the provider on, at `http://127.0.0.1:8000` unless a base URL is set; `0`, `false`, `no`, or `off` turns it off. Other values of the variable are ignored. In the file the value is a boolean. |
+| `CCP_VLLM_API_KEY`, then `VLLM_API_KEY` | `vllm.apiKey` | unset | Key sent as `Authorization: Bearer`. |
+
+The model list is read from the server's `GET /v1/models` on every listing. `claude-code-proxy models` reads these settings each time it runs; the proxy server reads them at startup. See [vLLM](/providers/vllm/).
+
 ## Ollama Cloud
 
 | Environment | Config key | Default | Purpose |
