@@ -13,12 +13,23 @@ pub const DEFAULT_BASE_URL: &str = "http://127.0.0.1:8000";
 const ENABLED_ENV: &str = "CCP_VLLM_ENABLED";
 const BASE_URL_ENV: &str = "CCP_VLLM_BASE_URL";
 const PROXY_KEY_ENV: &str = "CCP_VLLM_API_KEY";
-/// The variable `vllm serve` reads for its own `--api-key`.
+/// The variable vLLM's documentation uses for the server's key.
 const VLLM_KEY_ENV: &str = "VLLM_API_KEY";
+const ALLOW_HTTP_ENV: &str = "CCP_VLLM_ALLOW_HTTP";
 
 /// The environment variables [`resolve_vllm_config`] reads from its copy of
 /// the environment.
-pub const SETTINGS_ENV: [&str; 4] = [ENABLED_ENV, BASE_URL_ENV, PROXY_KEY_ENV, VLLM_KEY_ENV];
+pub const SETTINGS_ENV: [&str; 5] = [
+    ENABLED_ENV,
+    BASE_URL_ENV,
+    PROXY_KEY_ENV,
+    VLLM_KEY_ENV,
+    ALLOW_HTTP_ENV,
+];
+
+/// Why a plain http URL to another machine is refused without the flag.
+const REMOTE_HTTP_REFUSED: &str = "must use https (plain http only for a loopback host, or for any \
+     host with CCP_VLLM_ALLOW_HTTP=1 or vllm.allowHttp: true)";
 
 /// A vLLM API key. Its debug representation never shows the key.
 #[derive(Clone)]
@@ -82,6 +93,12 @@ pub struct ConfigError {
 /// [`DEFAULT_BASE_URL`]; the key from `CCP_VLLM_API_KEY`, then
 /// `VLLM_API_KEY`, then `vllm.apiKey`. A value of only whitespace counts as
 /// unset.
+///
+/// The server must use https, or plain http to a loopback host, because it
+/// receives the key. `CCP_VLLM_ALLOW_HTTP` (a flag read as the others are),
+/// else `vllm.allowHttp`, also allows plain http to any host, for a server
+/// reached over a network that is encrypted below HTTP, such as a
+/// Tailscale or WireGuard tunnel.
 pub fn resolve_vllm_config(
     env: &HashMap<String, String>,
     file: Option<&Value>,
@@ -123,10 +140,26 @@ fn resolve_settings(
     env: &HashMap<String, String>,
     file: Option<&Map<String, Value>>,
 ) -> Result<VllmSettings, ConfigError> {
+    // A value that is set but not a flag is an error rather than ignored:
+    // this flag relaxes a rule, so a mistyped "off" must not fail open.
+    let allow_http = match env_value(env, ALLOW_HTTP_ENV).map(parse_flag) {
+        Some(Some(flag)) => flag,
+        Some(None) => {
+            return Err(invalid(
+                ALLOW_HTTP_ENV,
+                "must be 1 or 0, true or false, yes or no, or on or off",
+            ));
+        }
+        None => match file.and_then(|file| file.get("allowHttp")) {
+            None | Some(Value::Null) => false,
+            Some(Value::Bool(flag)) => *flag,
+            Some(_) => return Err(invalid("vllm.allowHttp", "must be true or false")),
+        },
+    };
     let base_url = match env_value(env, BASE_URL_ENV) {
-        Some(raw) => origin(raw, BASE_URL_ENV)?,
+        Some(raw) => origin(raw, BASE_URL_ENV, allow_http)?,
         None => match file_string(file, "baseUrl", "vllm.baseUrl")? {
-            Some(raw) => origin(raw, "vllm.baseUrl")?,
+            Some(raw) => origin(raw, "vllm.baseUrl", allow_http)?,
             None => DEFAULT_BASE_URL.to_string(),
         },
     };
@@ -172,9 +205,23 @@ fn file_string<'a>(
 }
 
 /// The origin of a base URL, which receives the key: https, or plain http
-/// only to a loopback host, without user info or a path.
-fn origin(raw: &str, setting: &'static str) -> Result<String, ConfigError> {
-    crate::config::credential_origin(raw.trim()).map_err(|reason| invalid(setting, reason))
+/// to a loopback host, or to any host when `allow_http` is set; always
+/// without user info or a path.
+fn origin(raw: &str, setting: &'static str, allow_http: bool) -> Result<String, ConfigError> {
+    let raw = raw.trim();
+    crate::config::credential_origin_with(raw, allow_http).map_err(|reason| {
+        // Refused only for being plain http to another host: name the flag.
+        let only_the_scheme =
+            !allow_http && crate::config::credential_origin_with(raw, true).is_ok();
+        invalid(
+            setting,
+            if only_the_scheme {
+                REMOTE_HTTP_REFUSED
+            } else {
+                reason
+            },
+        )
+    })
 }
 
 /// A key that can go into an `authorization` header. It is checked before

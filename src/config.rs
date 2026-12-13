@@ -445,6 +445,9 @@ fn config_override_summary_lines_for_env(
     if set("CCP_VLLM_BASE_URL") {
         out.push("vllm.baseUrl (env)".to_string());
     }
+    if set("CCP_VLLM_ALLOW_HTTP") {
+        out.push("vllm.allowHttp (env)".to_string());
+    }
     if set("CCP_VLLM_API_KEY") {
         out.push("vllm.apiKey (env)".to_string());
     } else if set("VLLM_API_KEY") {
@@ -782,6 +785,15 @@ fn validate_token_endpoint(value: &str) -> Result<(), &'static str> {
 
 /// Checks the scheme, host and user info for a URL that receives a credential.
 pub(crate) fn validate_credential_url(url: &url::Url) -> Result<(), &'static str> {
+    validate_credential_url_with(url, false)
+}
+
+/// [`validate_credential_url`], which with `allow_remote_http` also accepts
+/// plain http to a host that is not a loopback address.
+fn validate_credential_url_with(
+    url: &url::Url,
+    allow_remote_http: bool,
+) -> Result<(), &'static str> {
     let loopback = match url.host() {
         Some(url::Host::Ipv4(ip)) => ip.is_loopback(),
         Some(url::Host::Ipv6(ip)) => ip.is_loopback(),
@@ -794,7 +806,7 @@ pub(crate) fn validate_credential_url(url: &url::Url) -> Result<(), &'static str
     };
     match url.scheme() {
         "https" => {}
-        "http" if loopback => {}
+        "http" if loopback || allow_remote_http => {}
         _ => return Err("must use https (plain http only for a loopback host)"),
     }
     if !url.username().is_empty() || url.password().is_some() {
@@ -2360,8 +2372,17 @@ pub fn resolve_lmstudio_settings(
 /// a fragment is an error, so a URL that points at an API path is caught
 /// before requests go to the wrong place.
 pub(crate) fn credential_origin(value: &str) -> Result<String, &'static str> {
-    validate_token_endpoint(value)?;
+    credential_origin_with(value, false)
+}
+
+/// [`credential_origin`], which with `allow_remote_http` also accepts plain
+/// http to a host that is not a loopback address. Every other rule applies.
+pub(crate) fn credential_origin_with(
+    value: &str,
+    allow_remote_http: bool,
+) -> Result<String, &'static str> {
     let url = url::Url::parse(value).map_err(|_| "not a valid URL")?;
+    validate_credential_url_with(&url, allow_remote_http)?;
     if !matches!(url.path(), "" | "/") || url.query().is_some() || url.fragment().is_some() {
         return Err("must be a scheme, a host and a port only, without a path such as /v1");
     }
