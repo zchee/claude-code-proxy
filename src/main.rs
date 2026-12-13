@@ -390,6 +390,7 @@ fn print_models(registry: &Registry, full: bool, catalog_notes: &BTreeMap<String
         "cursor",
         "local",
         "lmstudio",
+        "vllm",
     ] {
         let Some(models) = grouped.get(provider) else {
             continue;

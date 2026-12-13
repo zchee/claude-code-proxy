@@ -12,3 +12,4 @@ pub mod ollama;
 pub mod opencode;
 pub mod translate_shared;
 pub mod vertex;
+pub mod vllm;

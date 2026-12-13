@@ -2266,6 +2266,7 @@ fn gemini_process(home: &TempDir, args: &[&str]) -> std::process::Command {
         .env("CCP_CONFIG_DIR", home.path().join("config"))
         .env("CCP_BIND_ADDRESS", "127.0.0.1")
         .env("CCP_LMSTUDIO_ENABLED", "0")
+        .env("CCP_VLLM_ENABLED", "0")
         .env("CCP_OLLAMA_ENABLED", "0");
     command
 }

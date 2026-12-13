@@ -203,9 +203,21 @@ pub(crate) fn gemini_file_config(config_dir: &Path) -> Option<serde_json::Value>
 
 /// Loads the Ollama Cloud block independently of typed sibling settings.
 pub(crate) fn ollama_file_config(config_dir: &Path) -> Option<serde_json::Value> {
+    provider_file_block(config_dir, "ollama")
+}
+
+/// Loads the vLLM block independently of typed sibling settings.
+pub(crate) fn vllm_file_config(config_dir: &Path) -> Option<serde_json::Value> {
+    provider_file_block(config_dir, "vllm")
+}
+
+/// The `key` object of `config.json` as untyped JSON, so a wrong type under
+/// another provider does not hide it, and a wrong type in it does not hide
+/// the other providers' settings.
+fn provider_file_block(config_dir: &Path, key: &str) -> Option<serde_json::Value> {
     let raw = fs::read_to_string(config_dir.join("config.json")).ok()?;
     let mut file: serde_json::Value = serde_json::from_str(&raw).ok()?;
-    file.as_object_mut()?.remove("ollama")
+    file.as_object_mut()?.remove(key)
 }
 
 pub fn load_config() -> LoadedConfig {
@@ -425,6 +437,18 @@ fn config_override_summary_lines_for_env(
         out.push("lmstudio.apiKey (env)".to_string());
     } else if env.contains_key("LM_API_TOKEN") {
         out.push("lmstudio.apiKey (LM Studio env)".to_string());
+    }
+    let set = |name: &str| env.get(name).is_some_and(|raw| !raw.trim().is_empty());
+    if set("CCP_VLLM_ENABLED") {
+        out.push("vllm.enabled (env)".to_string());
+    }
+    if set("CCP_VLLM_BASE_URL") {
+        out.push("vllm.baseUrl (env)".to_string());
+    }
+    if set("CCP_VLLM_API_KEY") {
+        out.push("vllm.apiKey (env)".to_string());
+    } else if set("VLLM_API_KEY") {
+        out.push("vllm.apiKey (vLLM env)".to_string());
     }
     // Listed only when the variable decides: an unrecognised flag or a
     // blank base URL falls through to config.json.

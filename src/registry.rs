@@ -135,6 +135,10 @@ impl Registry {
         if let Some(ollama) = crate::providers::ollama::OllamaProvider::configured() {
             handlers.insert(ollama.name().into(), Arc::new(ollama));
         }
+        // Listed live from the vLLM server, so it has no entry in `models`.
+        if let Some(vllm) = crate::providers::vllm::VllmProvider::configured() {
+            handlers.insert(vllm.name().into(), Arc::new(vllm));
+        }
 
         Self {
             alias_provider,
@@ -278,6 +282,11 @@ impl Registry {
         // model it does not serve, and the provider explains that answer.
         if normalized.starts_with(crate::providers::ollama::MODEL_PREFIX) {
             return self.handlers.get("ollama").cloned();
+        }
+        // Any `vllm/` name, listed or not: vLLM answers 404 for a model it
+        // does not serve.
+        if normalized.starts_with(crate::providers::vllm::MODEL_PREFIX) {
+            return self.handlers.get("vllm").cloned();
         }
 
         for (name, models) in &self.models {
