@@ -522,6 +522,8 @@ impl Proxy {
             .env("CCP_BIND_ADDRESS", "127.0.0.1")
             .env("CCP_LMSTUDIO_ENABLED", "0")
             .env("CCP_VLLM_ENABLED", "0")
+            .env("CCP_OLLAMA_ENABLED", "0")
+            .env("CCP_ORCAROUTER_ENABLED", "0")
             .env(
                 "CCP_GEMINI_API_KEY",
                 "synthetic-gemini-key-0123456789abcdef",

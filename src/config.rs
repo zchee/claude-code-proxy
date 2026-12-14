@@ -206,6 +206,11 @@ pub(crate) fn ollama_file_config(config_dir: &Path) -> Option<serde_json::Value>
     provider_file_block(config_dir, "ollama")
 }
 
+/// Loads the OrcaRouter block independently of typed sibling settings.
+pub(crate) fn orcarouter_file_config(config_dir: &Path) -> Option<serde_json::Value> {
+    provider_file_block(config_dir, "orcarouter")
+}
+
 /// Loads the vLLM block independently of typed sibling settings.
 pub(crate) fn vllm_file_config(config_dir: &Path) -> Option<serde_json::Value> {
     provider_file_block(config_dir, "vllm")
@@ -337,6 +342,10 @@ fn config_override_summary_lines_for_env(
     use crate::providers::ollama::config::{
         ApiKeySource as OllamaKeySource, resolve_ollama_config,
     };
+    use crate::providers::orcarouter::config::{
+        ApiKeySource as OrcaRouterKeySource, parse_flag as parse_orcarouter_flag,
+        resolve_orcarouter_config,
+    };
 
     let file = read_file_config(&cfg.config_dir);
     // Listed from the resolved sources so the summary cannot disagree with
@@ -346,6 +355,8 @@ fn config_override_summary_lines_for_env(
     let gemini = resolve_gemini_config(env, gemini_file.as_ref());
     let ollama_file = ollama_file_config(&cfg.config_dir);
     let ollama = resolve_ollama_config(env, ollama_file.as_ref());
+    let orcarouter_file = orcarouter_file_config(&cfg.config_dir);
+    let orcarouter = resolve_orcarouter_config(env, orcarouter_file.as_ref());
     let vertex_endpoints = resolve_vertex_endpoints(&cfg.config_dir);
     let vertex_settings = [
         ("vertex.project", vertex.project_setting.as_ref()),
@@ -482,6 +493,51 @@ fn config_override_summary_lines_for_env(
             }
             .to_string(),
         );
+    }
+    if env
+        .get("CCP_ORCAROUTER_ENABLED")
+        .is_some_and(|raw| parse_orcarouter_flag(raw).is_some())
+    {
+        out.push("orcarouter.enabled (env)".to_string());
+    }
+    let orcarouter_file_obj = orcarouter_file
+        .as_ref()
+        .and_then(serde_json::Value::as_object);
+    if env
+        .get("CCP_ORCAROUTER_BASE_URL")
+        .is_some_and(|raw| !raw.trim().is_empty())
+    {
+        out.push("orcarouter.baseUrl (env)".to_string());
+    } else if orcarouter_file_obj
+        .and_then(|obj| obj.get("baseUrl"))
+        .and_then(serde_json::Value::as_str)
+        .is_some_and(|raw| !raw.trim().is_empty())
+    {
+        out.push("orcarouter.baseUrl (config)".to_string());
+    }
+    if env
+        .get("CCP_ORCAROUTER_OAUTH_HOST")
+        .is_some_and(|raw| !raw.trim().is_empty())
+    {
+        out.push("orcarouter.oauthHost (env)".to_string());
+    } else if orcarouter_file_obj
+        .and_then(|obj| obj.get("oauthHost"))
+        .and_then(serde_json::Value::as_str)
+        .is_some_and(|raw| !raw.trim().is_empty())
+    {
+        out.push("orcarouter.oauthHost (config)".to_string());
+    }
+    if let Some(Ok(settings)) = &orcarouter
+        && let Some(key) = &settings.api_key
+    {
+        match key.source() {
+            OrcaRouterKeySource::ProxyEnv => out.push("orcarouter.apiKey (env)".to_string()),
+            OrcaRouterKeySource::OrcaRouterEnv => {
+                out.push("orcarouter.apiKey (OrcaRouter env)".to_string())
+            }
+            OrcaRouterKeySource::File => out.push("orcarouter.apiKey (config)".to_string()),
+            OrcaRouterKeySource::StoredLogin => {}
+        }
     }
     if let Ok(gemini) = gemini {
         if let Some(source) = gemini.api_key_source {
@@ -3147,6 +3203,94 @@ mod tests {
                 "CCP_OLLAMA_ENABLED={spelling:?}"
             );
         }
+    }
+
+    #[test]
+    fn orcarouter_startup_summary_names_only_the_sources_of_its_settings() {
+        let config = tempfile::TempDir::new().unwrap();
+        let file_key = "sk-orca-file-secret";
+        let native_key = "sk-orca-native-secret";
+        let proxy_key = "sk-orca-proxy-secret";
+        let base_url = "http://127.0.0.1:9100";
+        let oauth_host = "http://127.0.0.1:9101";
+        let orcarouter_lines = |env: &HashMap<String, String>| {
+            let loaded = load_config_from_env(env, config.path().to_path_buf());
+            let lines = config_override_summary_lines_for_env(&loaded, env);
+            for line in &lines {
+                for secret in [
+                    file_key,
+                    native_key,
+                    proxy_key,
+                    base_url,
+                    oauth_host,
+                    "127.0.0.1",
+                ] {
+                    assert!(!line.contains(secret), "{line}");
+                }
+            }
+            lines
+                .into_iter()
+                .filter(|line| line.starts_with("orcarouter"))
+                .collect::<Vec<_>>()
+        };
+
+        let mut env = HashMap::new();
+        assert!(orcarouter_lines(&env).is_empty());
+
+        std::fs::write(
+            config.path().join("config.json"),
+            serde_json::json!({
+                "orcarouter": {
+                    "apiKey": file_key,
+                    "baseUrl": base_url,
+                    "oauthHost": oauth_host
+                }
+            })
+            .to_string(),
+        )
+        .unwrap();
+        assert_eq!(
+            orcarouter_lines(&env),
+            [
+                "orcarouter.baseUrl (config)",
+                "orcarouter.oauthHost (config)",
+                "orcarouter.apiKey (config)",
+            ]
+        );
+
+        env.insert("ORCAROUTER_API_KEY".into(), native_key.into());
+        assert_eq!(
+            orcarouter_lines(&env),
+            [
+                "orcarouter.baseUrl (config)",
+                "orcarouter.oauthHost (config)",
+                "orcarouter.apiKey (OrcaRouter env)",
+            ]
+        );
+
+        env.insert("CCP_ORCAROUTER_API_KEY".into(), proxy_key.into());
+        env.insert("CCP_ORCAROUTER_BASE_URL".into(), base_url.into());
+        env.insert("CCP_ORCAROUTER_OAUTH_HOST".into(), oauth_host.into());
+        env.insert("CCP_ORCAROUTER_ENABLED".into(), "1".into());
+        assert_eq!(
+            orcarouter_lines(&env),
+            [
+                "orcarouter.enabled (env)",
+                "orcarouter.baseUrl (env)",
+                "orcarouter.oauthHost (env)",
+                "orcarouter.apiKey (env)",
+            ]
+        );
+
+        env.insert("CCP_ORCAROUTER_ENABLED".into(), "0".into());
+        assert_eq!(
+            orcarouter_lines(&env),
+            [
+                "orcarouter.enabled (env)",
+                "orcarouter.baseUrl (env)",
+                "orcarouter.oauthHost (env)",
+            ]
+        );
     }
 
     fn vertex_env(pairs: &[(&str, &str)]) -> HashMap<String, String> {
