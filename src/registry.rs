@@ -135,6 +135,10 @@ impl Registry {
         if let Some(ollama) = crate::providers::ollama::OllamaProvider::configured() {
             handlers.insert(ollama.name().into(), Arc::new(ollama));
         }
+        // Listed live from OrcaRouter, so it has no entry in `models`.
+        if let Some(orcarouter) = crate::providers::orcarouter::OrcaRouterProvider::configured() {
+            handlers.insert(orcarouter.name().into(), Arc::new(orcarouter));
+        }
         // Listed live from the vLLM server, so it has no entry in `models`.
         if let Some(vllm) = crate::providers::vllm::VllmProvider::configured() {
             handlers.insert(vllm.name().into(), Arc::new(vllm));
@@ -282,6 +286,11 @@ impl Registry {
         // model it does not serve, and the provider explains that answer.
         if normalized.starts_with(crate::providers::ollama::MODEL_PREFIX) {
             return self.handlers.get("ollama").cloned();
+        }
+        // Any `orcarouter/` name, listed or not: OrcaRouter answers for a
+        // model or named router it does not serve.
+        if normalized.starts_with(crate::providers::orcarouter::MODEL_PREFIX) {
+            return self.handlers.get("orcarouter").cloned();
         }
         // Any `vllm/` name, listed or not: vLLM answers 404 for a model it
         // does not serve.
@@ -926,6 +935,66 @@ mod tests {
         assert_eq!(with.grouped_models().get("ollama"), Some(&Vec::new()));
         assert!(with.unknown_model_message().contains("ollama: "));
         assert!(!without.unknown_model_message().contains("ollama"));
+    }
+
+    #[test]
+    fn orcarouter_names_route_by_prefix_without_stealing_other_providers() {
+        let others = || -> Vec<Arc<dyn Provider>> {
+            vec![
+                Arc::new(NamedModels {
+                    name: "kimi",
+                    models: KIMI_MODELS
+                        .iter()
+                        .map(|model| (*model).to_string())
+                        .collect(),
+                }),
+                Arc::new(NamedModels {
+                    name: "opencode",
+                    models: crate::providers::opencode::advertised_models(),
+                }),
+                Arc::new(NamedModels {
+                    name: "codex",
+                    models: vec!["gpt-5.6-luna".to_string()],
+                }),
+            ]
+        };
+        let orcarouter = crate::providers::orcarouter::OrcaRouterProvider::from_settings(
+            &std::collections::HashMap::new(),
+            None,
+        )
+        .expect("on by default");
+        let without = Registry::from_providers(AliasProvider::Codex, others());
+        let with = Registry::from_providers(
+            AliasProvider::Codex,
+            others()
+                .into_iter()
+                .chain([Arc::new(orcarouter) as Arc<dyn Provider>]),
+        );
+        let owner = |registry: &Registry, model: &str| {
+            registry
+                .provider_for_model(model, None)
+                .map(|provider| provider.name())
+        };
+        for model in [
+            "orcarouter/auto",
+            "orcarouter/free",
+            "orcarouter/fusion",
+            "orcarouter/anthropic/claude-opus-5",
+            "orcarouter/anthropic/claude-opus-5[1m]",
+            "orcarouter/orcarouter/my-custom-router",
+            "orcarouter/unlisted-model",
+        ] {
+            assert_eq!(owner(&with, model), Some("orcarouter"), "{model}");
+            assert_eq!(owner(&without, model), None, "{model}");
+        }
+        for (model, expected) in [
+            ("gpt-5.6-luna", Some("codex")),
+            ("kimi-k2.6", Some("kimi")),
+            ("glm-5.3-flash", Some("opencode")),
+            ("claude-opus-5", Some("codex")),
+        ] {
+            assert_eq!(owner(&with, model), expected, "{model}");
+        }
     }
 
     #[test]

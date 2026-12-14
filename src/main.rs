@@ -98,6 +98,11 @@ enum Commands {
         #[command(subcommand)]
         command: ProviderGroup,
     },
+    /// Manage OrcaRouter authentication
+    Orcarouter {
+        #[command(subcommand)]
+        command: ProviderGroup,
+    },
 }
 
 #[derive(Debug, Subcommand)]
@@ -235,6 +240,16 @@ fn main() -> Result<()> {
                 std::process::exit(2);
             }
             run_provider_cli("ollama", command)
+        }
+        Commands::Orcarouter { command } => {
+            if claude_code_proxy::providers::orcarouter::load_settings().is_none() {
+                println!(
+                    "{}",
+                    claude_code_proxy::providers::orcarouter::DISABLED_MESSAGE
+                );
+                std::process::exit(2);
+            }
+            run_provider_cli("orcarouter", command)
         }
     }
 }
@@ -387,6 +402,7 @@ fn print_models(registry: &Registry, full: bool, catalog_notes: &BTreeMap<String
         "gemini",
         "antigravity",
         "ollama",
+        "orcarouter",
         "cursor",
         "local",
         "lmstudio",

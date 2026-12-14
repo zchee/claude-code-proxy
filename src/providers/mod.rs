@@ -10,6 +10,7 @@ pub mod local;
 pub mod muse;
 pub mod ollama;
 pub mod opencode;
+pub mod orcarouter;
 pub mod translate_shared;
 pub mod vertex;
 pub mod vllm;
