@@ -41,6 +41,8 @@ OpenCode Go reads its API key from
 `CCP_OPENCODE_API_KEY`, `OPENCODE_API_KEY`, or `opencode.apiKey` in
 `config.json` and does not create a provider auth store.
 
+OrcaRouter reads `CCP_ORCAROUTER_API_KEY`, `ORCAROUTER_API_KEY`, or `orcarouter.apiKey` in `config.json`, and falls back to `<configuration-root>/orcarouter/auth.json` when signed in with `claude-code-proxy orcarouter auth login` or `device` (holding the minted key, optional `user_id`, `scope`, `obtained_at_ms`, and `oauth_host`).
+
 Gemini API creates no credential store: it reads `CCP_GEMINI_API_KEY`, `GEMINI_API_KEY`, or `gemini.apiKey` in `config.json`, and never reads or writes `<configuration-root>/google-ai/`, the old Google AI Ultra plan sign-in directory.
 
 Vertex AI does not store credentials either. The Google library reads Application

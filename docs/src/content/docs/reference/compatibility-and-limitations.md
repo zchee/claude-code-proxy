@@ -32,7 +32,7 @@ claude-code-proxy targets Claude Code's practical Anthropic API usage rather tha
 
 ## OpenAI API scope
 
-- `CCP_CODEX_RESPONSES_API=1` enables `/v1/chat/completions` and `/v1/responses` for Codex, Kimi, Grok, Muse, OpenCode Go, Vertex AI, Google AI Ultra plan, and Cursor models.
+- `CCP_CODEX_RESPONSES_API=1` enables `/v1/chat/completions` and `/v1/responses` for Codex, Kimi, Grok, Muse, OpenCode Go, Vertex AI, Google AI Ultra plan, OrcaRouter, and Cursor models.
 - Codex Responses requests use native passthrough. Requests for the other providers support their mapped subsets of text, reasoning, function tools, tool results, token limits, usage, streaming, aliases, and `[1m]` model hints; exact support depends on the selected provider and model.
 - Unsupported non-null request fields return an error instead of being ignored.
 - Grok search calls appear as Responses `web_search_call` items. Chat Completions returns the citations without a separate search item.
@@ -109,6 +109,13 @@ Statements about Ollama's behaviour in this section were measured on 2026-12-05 
 - `/v1/chat/completions` and `/v1/responses` do not serve `ollama/` models, even with `CCP_CODEX_RESPONSES_API=1`.
 
 See [Ollama Cloud](/providers/ollama/#limits).
+
+## OrcaRouter
+
+- Requests are forwarded untranslated to `POST /v1/messages` on `https://api.orcarouter.ai` (or the configured origin) with `x-orcarouter-session-id` when a Claude Code session ID is present.
+- `POST /v1/messages/count_tokens` returns a local token estimate without calling OrcaRouter.
+- `/v1/chat/completions` and `/v1/responses` (when `CCP_CODEX_RESPONSES_API=1`) are supported through `generate_anthropic_stream`.
+- See [OrcaRouter](/providers/orcarouter/) for model prefix mapping, catalog filtering, and capture redaction.
 
 ## Cursor Agent
 
