@@ -18,6 +18,7 @@ The model ID in each request selects its provider. One proxy listener can serve 
 | `gemini/<model-id>`, including valid unlisted IDs | [Gemini API](/providers/gemini/) |
 | Every `antigravity/<model-id>`; listed: `gemini-4-hydrogen`, `gemini-4-neon`, `gemini-4-carbon`, `gemini-pro-orchestrator-carbon`, `gemini-pro-orchestrator-neon` | Google AI Ultra plan |
 | Every `ollama/<name>`, listed or not; the list is read live from Ollama Cloud | [Ollama Cloud](/providers/ollama/) |
+| Every `orcarouter/<model>` and built-in router (`orcarouter/auto`, `orcarouter/free`, `orcarouter/fusion`, etc.); the list is read live from OrcaRouter | [OrcaRouter](/providers/orcarouter/) |
 | `cursor`, Cursor legacy aliases, `cursor:<id>`, `cursor-plan:<id>`, `cursor-ask:<id>` | Cursor Agent |
 | Every `lmstudio/<model key>`, listed from the running LM Studio server | LM Studio |
 | Every `vllm/<served model name>`, listed or not; the list is read from the vLLM server | [vLLM](/providers/vllm/) |

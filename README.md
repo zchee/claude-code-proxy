@@ -2,7 +2,7 @@
 
 Claude Code, powered by **OpenAI Codex**, **Kimi**, **Grok**, **Muse**,
 **OpenCode Go**, **Vertex AI**, **Gemini API**, the **Google AI Ultra plan**,
-**Ollama Cloud**, **Cursor Agent**, **LM Studio**, **vLLM**, or a local **GGUF**
+**Ollama Cloud**, **OrcaRouter**, **Cursor Agent**, **LM Studio**, **vLLM**, or a local **GGUF**
 model.
 
 Docs: <https://claude-code-proxy.raine.dev>
@@ -107,6 +107,7 @@ The opt-in Images API returns base64 image data and consumes the signed-in accou
 | [Gemini API](https://claude-code-proxy.raine.dev/providers/gemini/) | Gemini API key | `gemini/<model-id>` |
 | Google AI Ultra plan | Google AI Ultra subscription | `antigravity/<model-id>` |
 | [Ollama Cloud](https://claude-code-proxy.raine.dev/providers/ollama/) | Ollama API key | `ollama/<model name>`, listed live from Ollama Cloud |
+| [OrcaRouter](https://claude-code-proxy.raine.dev/providers/orcarouter/) | OrcaRouter API key or OAuth login | `orcarouter/<model>` and built-in routers (`orcarouter/auto`, `orcarouter/fusion`, etc.) |
 | Cursor Agent | Cursor account                 | Cursor aliases and `cursor:<model-id>` prefixes |
 | Local GGUF   | Local llama.cpp server         | `local/gguf` when `CCP_LLAMA_PORT` is set       |
 | LM Studio    | LM Studio 0.4.1+ local server  | `lmstudio/<model key>`, listed live from LM Studio |
@@ -184,6 +185,19 @@ CCP_VLLM_BASE_URL=http://127.0.0.1:8000 CCP_VLLM_API_KEY=YOUR_KEY claude-code-pr
 The proxy lists every served model as `vllm/<served model name>` from the
 server's `GET /v1/models` and forwards requests unchanged. See
 [vLLM](https://claude-code-proxy.raine.dev/providers/vllm/).
+
+## Use OrcaRouter
+
+Sign in with OAuth (`claude-code-proxy orcarouter auth login` or `device`), or
+export `CCP_ORCAROUTER_API_KEY`:
+
+```sh
+CCP_ORCAROUTER_API_KEY=sk-orca-... claude-code-proxy serve
+```
+
+Select any catalog model or built-in router with `orcarouter/` (such as
+`orcarouter/anthropic/claude-opus-5`, `orcarouter/auto`, or `orcarouter/fusion`).
+See [OrcaRouter](https://claude-code-proxy.raine.dev/providers/orcarouter/).
 
 ## Documentation
 
