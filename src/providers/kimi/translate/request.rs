@@ -1,7 +1,9 @@
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use super::model_allowlist::{KIMI_DEFAULT_MODEL, assert_allowed_model, is_k3, resolve_model};
+use super::model_allowlist::{
+    KIMI_DEFAULT_MODEL, assert_allowed_model, has_fixed_effort, is_k3_series, resolve_model,
+};
 use crate::anthropic::schema::MessagesRequest;
 use crate::providers::translate_shared::{
     ContentBlock, flatten_system_text, image_block_to_url, image_source_to_url, normalize_content,
@@ -136,7 +138,8 @@ pub fn translate_request(
     let resolved = resolve_model(model);
     assert_allowed_model(&resolved).map_err(|e| anyhow::anyhow!("{e}"))?;
 
-    let k3 = is_k3(&resolved);
+    let k3 = is_k3_series(&resolved);
+    let fixed_effort = has_fixed_effort(&resolved);
     let messages = build_messages(req, &resolved)?;
     let tools = read_tools(req)?;
     let tool_choice = read_tool_choice(req)?;
@@ -149,7 +152,12 @@ pub fn translate_request(
             include_usage: true,
         },
         max_tokens: clamp_max_tokens(req.max_tokens, k3),
-        reasoning_effort: Some(map_reasoning_effort(read_effort(req)?, k3)),
+        // Kimi Code rejects reasoning_effort for a model whose effort is fixed.
+        reasoning_effort: if fixed_effort {
+            None
+        } else {
+            Some(map_reasoning_effort(read_effort(req)?, k3))
+        },
         thinking: Some(KimiThinking {
             kind: "enabled".to_string(),
         }),
@@ -169,7 +177,7 @@ pub fn translate_request(
 
 fn clamp_max_tokens(requested: Option<u32>, k3: bool) -> u32 {
     if k3 {
-        // K3's context is 1M tokens. Kimi Code passes max_context_size as
+        // The K3 series' context is 1M tokens. Kimi Code passes max_context_size as
         // max_tokens and lets the server clamp to the remaining output budget.
         // Pass through the requested value (or the full context window).
         requested.filter(|v| *v > 0).unwrap_or(1_048_576)
@@ -183,7 +191,7 @@ fn clamp_max_tokens(requested: Option<u32>, k3: bool) -> u32 {
 
 fn map_reasoning_effort(effort: Option<&str>, k3: bool) -> String {
     if k3 {
-        // k3 supports: low, high, max (default: high)
+        // The K3 series supports: low, high, max (default: high)
         match effort {
             Some("max") => "max".to_string(),
             Some("xhigh" | "high") => "high".to_string(),
@@ -278,9 +286,9 @@ fn read_tools(req: &MessagesRequest) -> Result<Vec<KimiTool>, anyhow::Error> {
 
 fn build_messages(req: &MessagesRequest, model: &str) -> Result<Vec<KimiMessage>, anyhow::Error> {
     let mut out: Vec<KimiMessage> = Vec::new();
-    let k3_mode = is_k3(model);
+    let k3_mode = is_k3_series(model);
 
-    // For k3: collect system text and prepend to first user message
+    // For the K3 series: collect system text and prepend to first user message
     // For other models: emit as system role
     let mut k3_system_parts: Vec<String> = Vec::new();
 
@@ -1021,13 +1029,13 @@ mod tests {
     #[test]
     fn k3_system_merged_into_user() {
         let req: MessagesRequest = serde_json::from_value(json!({
-            "model": "kimi-k3",
+            "model": "kimi-k3.1-pro",
             "messages": [{"role": "user", "content": "hello"}],
             "system": "Be helpful."
         }))
         .unwrap();
         let translated = translate_request(&req, TranslateOptions { session_id: None }).unwrap();
-        assert_eq!(translated.model, "k3");
+        assert_eq!(translated.model, "k3.1-pro");
         assert!(
             !translated
                 .messages
@@ -1047,7 +1055,7 @@ mod tests {
     #[test]
     fn k3_system_with_images_preserves_image_blocks() {
         let req: MessagesRequest = serde_json::from_value(json!({
-            "model": "kimi-k3",
+            "model": "kimi-k3.1-pro",
             "system": "Describe images.",
             "messages": [{"role": "user", "content": [
                 {"type": "text", "text": "what is this?"},
@@ -1086,7 +1094,7 @@ mod tests {
     #[test]
     fn k3_system_not_lost_on_tool_result_only_turn() {
         let req: MessagesRequest = serde_json::from_value(json!({
-            "model": "kimi-k3",
+            "model": "kimi-k3.1-pro",
             "messages": [
                 {"role": "user", "content": "do something"},
                 {"role": "assistant", "content": [
@@ -1128,7 +1136,7 @@ mod tests {
     #[test]
     fn k3_effort_defaults_to_high() {
         let req: MessagesRequest = serde_json::from_value(json!({
-            "model": "kimi-k3",
+            "model": "kimi-k3.1-pro",
             "messages": [{"role": "user", "content": "hi"}]
         }))
         .unwrap();
@@ -1139,7 +1147,7 @@ mod tests {
     #[test]
     fn k3_effort_max_preserved() {
         let req: MessagesRequest = serde_json::from_value(json!({
-            "model": "kimi-k3",
+            "model": "kimi-k3.1-pro",
             "messages": [{"role": "user", "content": "hi"}],
             "output_config": {"effort": "max"}
         }))
@@ -1151,7 +1159,7 @@ mod tests {
     #[test]
     fn k3_max_tokens_passes_through() {
         let req: MessagesRequest = serde_json::from_value(json!({
-            "model": "kimi-k3",
+            "model": "kimi-k3.1-pro",
             "max_tokens": 500000,
             "messages": [{"role": "user", "content": "hi"}]
         }))
@@ -1163,11 +1171,49 @@ mod tests {
     #[test]
     fn k3_max_tokens_defaults_to_context_window() {
         let req: MessagesRequest = serde_json::from_value(json!({
-            "model": "kimi-k3",
+            "model": "kimi-k3.1-pro",
             "messages": [{"role": "user", "content": "hi"}]
         }))
         .unwrap();
         let translated = translate_request(&req, TranslateOptions { session_id: None }).unwrap();
         assert_eq!(translated.max_tokens, 1_048_576);
+    }
+
+    #[test]
+    fn k3_1_pro_highspeed_takes_the_k3_series_path() {
+        let req: MessagesRequest = serde_json::from_value(json!({
+            "model": "kimi-k3.1-pro-highspeed",
+            "system": "Be helpful.",
+            "messages": [{"role": "user", "content": "hi"}],
+            "output_config": {"effort": "max"}
+        }))
+        .unwrap();
+        let translated = translate_request(&req, TranslateOptions { session_id: None }).unwrap();
+        assert_eq!(translated.model, "k3.1-pro-highspeed");
+        assert_eq!(translated.reasoning_effort.as_deref(), Some("max"));
+        assert_eq!(translated.max_tokens, 1_048_576);
+        assert!(
+            !translated
+                .messages
+                .iter()
+                .any(|m| matches!(m, KimiMessage::System { .. }))
+        );
+    }
+
+    #[test]
+    fn coding_highspeed_omits_reasoning_effort_but_keeps_thinking() {
+        let req: MessagesRequest = serde_json::from_value(json!({
+            "model": "kimi-for-coding-highspeed",
+            "messages": [{"role": "user", "content": "hi"}],
+            "output_config": {"effort": "high"}
+        }))
+        .unwrap();
+        let translated = translate_request(&req, TranslateOptions { session_id: None }).unwrap();
+        assert_eq!(translated.model, "kimi-for-coding-highspeed");
+        assert_eq!(translated.reasoning_effort, None);
+        assert!(translated.thinking.is_some());
+        let wire = serde_json::to_value(&translated).unwrap();
+        assert!(wire.get("reasoning_effort").is_none());
+        assert_eq!(translated.max_tokens, DEFAULT_MAX_TOKENS);
     }
 }

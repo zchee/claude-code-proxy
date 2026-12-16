@@ -5,6 +5,13 @@ description: Release notes for claude-code-proxy.
 
 ## Unreleased
 
+- Kimi users can select K3.1 Pro as `kimi-k3.1-pro` (or `k3.1-pro`), its
+  Highspeed variant as `kimi-k3.1-pro-highspeed`, and K2.7 Code Highspeed as
+  `kimi-for-coding-highspeed`. `kimi-k3` and `k3` are no longer accepted,
+  because Kimi Code retires K3 on 2026-12-18. `kimi-for-coding` now serves
+  K2.8 Preview on Kimi's side. See the
+  [Kimi provider page](https://claude-code-proxy.raine.dev/providers/kimi/#model-selection).
+
 - A vLLM server, or a gateway in front of one such as LiteLLM, can serve
   Claude Code: set `CCP_VLLM_BASE_URL` (and `CCP_VLLM_API_KEY` when the
   server asks for a key), and select a model as

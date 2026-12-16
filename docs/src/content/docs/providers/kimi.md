@@ -18,7 +18,16 @@ The login prints a verification URL and user code, then polls until authorizatio
 
 ## Model selection
 
-The upstream wire model is `kimi-for-coding`, displayed by Kimi tooling as Kimi K2.6. The proxy also accepts `kimi-k2.6` and `k2.6` as aliases. Use `[1m]` as a Claude Code compaction hint only when the actual upstream context and your chosen threshold support it.
+The proxy accepts these names, following [Kimi Code's model table](https://www.kimi.com/code/docs/en/kimi-code/models.html):
+
+| Model name | Sent to Kimi as | Model |
+|---|---|---|
+| `kimi-for-coding`, `kimi-k2.6`, `k2.6` | `kimi-for-coding` | K2.8 Preview |
+| `kimi-for-coding-highspeed` | `kimi-for-coding-highspeed` | K2.7 Code Highspeed |
+| `kimi-k3.1-pro`, `k3.1-pro` | `k3.1-pro` | K3.1 Pro |
+| `kimi-k3.1-pro-highspeed`, `k3.1-pro-highspeed` | `k3.1-pro-highspeed` | K3.1 Pro Highspeed |
+
+`kimi-k2.6` and `k2.6` are kept as aliases of `kimi-for-coding` for existing configurations; Kimi now serves K2.8 Preview under that id. Kimi Code retires K3 (`k3`, `k3-256k`) on 2026-12-18, so the proxy no longer accepts `kimi-k3` or `k3`; use `kimi-k3.1-pro`. Which models and context sizes an account can use depends on its Kimi Code plan. Use `[1m]` as a Claude Code compaction hint only when the actual upstream context and your chosen threshold support it.
 
 ```sh
 ANTHROPIC_MODEL=kimi-for-coding[1m]
@@ -27,7 +36,7 @@ ANTHROPIC_SMALL_FAST_MODEL=kimi-for-coding[1m]
 
 ## Reasoning
 
-Claude Code's `/effort` setting maps to Kimi `reasoning_effort` at `low`, `medium`, or `high`. Returned reasoning streams into Claude Code thinking blocks. If the Anthropic request disables thinking, the proxy omits both Kimi reasoning controls.
+Claude Code's `/effort` setting maps to Kimi `reasoning_effort` at `low`, `medium`, or `high`. The K3.1 Pro models take `low`, `high`, or `max` (default `high`). `kimi-for-coding-highspeed` has no adjustable effort, so the proxy sends no `reasoning_effort` for it. Returned reasoning streams into Claude Code thinking blocks. If the Anthropic request disables thinking, the proxy omits both Kimi reasoning controls.
 
 ## Tools and multimodal input
 

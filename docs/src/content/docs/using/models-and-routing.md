@@ -10,7 +10,7 @@ The model ID in each request selects its provider. One proxy listener can serve 
 | Pattern | Provider |
 | --- | --- |
 | Registered `gpt-*` IDs and their `-fast` and `-ultrafast` forms | Codex |
-| `kimi-for-coding`, `kimi-k2.6`, `k2.6` | Kimi |
+| `kimi-for-coding`, `kimi-for-coding-highspeed`, `kimi-k3.1-pro`, `kimi-k3.1-pro-highspeed`, `k3.1-pro`, `k3.1-pro-highspeed`, `kimi-k2.6`, `k2.6` | Kimi |
 | `grok-composer-2.5-fast`, `grok-4.5`, `grok-4.6`, `grok-4.7`, `grok-4.7-build-fast`, `grok-4.7-fast` | Grok |
 | `muse-spark-1.3`, `muse-spark-1.2`, `muse-wonder-1.0`, `muse-wonder-full-1.0`, `muse-ember-1.0` | Muse |
 | Non-conflicting registered OpenCode Go IDs and every `opencode-go/<model-id>` | OpenCode Go |
