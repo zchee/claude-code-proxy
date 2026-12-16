@@ -5,6 +5,13 @@ description: Release notes for claude-code-proxy.
 
 ## Unreleased
 
+- A vLLM server that cannot be reached no longer slows the model listing.
+  The proxy gives up on a connection after a second instead of waiting the
+  full five-second read timeout, and after a failed read it does not ask the
+  server again for 30 seconds. Before, every `/v1/models` request and every
+  proxy start waited five seconds on a vLLM host whose packets were dropped.
+  See the [vLLM provider page](https://claude-code-proxy.raine.dev/providers/vllm/).
+
 - Codex no longer lists or accepts `gpt-5.2`, `gpt-5.3-codex`,
   `gpt-5.3-codex-spark`, `gpt-5.4`, and `gpt-5.4-mini` by default, because
   the Codex CLI's model catalog no longer carries them. A model that the

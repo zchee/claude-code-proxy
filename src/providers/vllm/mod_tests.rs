@@ -296,3 +296,110 @@ async fn reports_an_unreachable_server_and_an_invalid_setting() {
             .contains("CCP_VLLM_BASE_URL")
     );
 }
+
+/// One row of the failure-memory table.
+struct SkipCase {
+    /// Whether each recorded read, in order, failed.
+    reads_failed: &'static [bool],
+    /// How long after the reads the listing asks.
+    after: Duration,
+    skipped: bool,
+}
+
+#[test]
+fn remembers_a_failed_read_only_for_the_failure_ttl() {
+    let tests = [
+        (
+            "success: nothing failed yet",
+            SkipCase {
+                reads_failed: &[],
+                after: Duration::ZERO,
+                skipped: false,
+            },
+        ),
+        (
+            "success: a fresh failure is skipped",
+            SkipCase {
+                reads_failed: &[true],
+                after: Duration::ZERO,
+                skipped: true,
+            },
+        ),
+        (
+            "success: a failure just inside the window is skipped",
+            SkipCase {
+                reads_failed: &[true],
+                after: FAILURE_TTL - Duration::from_millis(1),
+                skipped: true,
+            },
+        ),
+        (
+            "success: an expired failure is asked again",
+            SkipCase {
+                reads_failed: &[true],
+                after: FAILURE_TTL,
+                skipped: false,
+            },
+        ),
+        (
+            "success: a later successful read ends the window",
+            SkipCase {
+                reads_failed: &[true, false],
+                after: Duration::ZERO,
+                skipped: false,
+            },
+        ),
+    ];
+    let start = Instant::now();
+    for (name, case) in tests {
+        let mut last = LastFailure::default();
+        for &failed in case.reads_failed {
+            let read = if failed {
+                Err("vLLM server is not reachable at x".to_string())
+            } else {
+                Ok(vec!["vllm/m".to_string()])
+            };
+            last.record(&read, start);
+        }
+        let answer = last.skip(start + case.after);
+        assert_eq!(answer.is_some(), case.skipped, "{name}");
+        if let Some(error) = answer {
+            assert!(
+                error.starts_with("vLLM server is not reachable at x"),
+                "{name}: {error}"
+            );
+            assert!(error.contains("not asked again for 30s"), "{name}: {error}");
+        }
+    }
+}
+
+#[tokio::test]
+async fn does_not_ask_a_failing_server_again_within_the_failure_ttl() {
+    let hits = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let counted = Arc::clone(&hits);
+    let backend = Router::new().route(
+        "/v1/models",
+        get(move || {
+            counted.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            async { StatusCode::BAD_GATEWAY }
+        }),
+    );
+    let (provider, task) = provider_for(backend).await;
+    provider.set_catalog(vec!["vllm/stale".into()]);
+
+    let first = provider.refresh_models().await.unwrap_err();
+    assert_eq!(
+        first,
+        format!(
+            "{} answered HTTP 502",
+            provider.upstream.as_ref().unwrap().server()
+        )
+    );
+    assert!(provider.supported_models().is_empty());
+
+    let second = provider.refresh_models().await.unwrap_err();
+    assert!(second.starts_with(&first), "{second}");
+    assert!(second.contains("not asked again"), "{second}");
+    assert_eq!(hits.load(std::sync::atomic::Ordering::SeqCst), 1);
+    task.abort();
+}
