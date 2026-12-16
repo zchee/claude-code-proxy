@@ -12,6 +12,25 @@ description: Release notes for claude-code-proxy.
   K2.8 Preview on Kimi's side. See the
   [Kimi provider page](https://claude-code-proxy.raine.dev/providers/kimi/#model-selection).
 
+- The OpenCode Go model list follows OpenCode Go's current catalog. New:
+  `beam-contributor`, `deepseek-v4.1-flash-fast`, `hy4`, `hy4-flash`,
+  `iceman-contributor-free`, `longcat-2.5`, `minimax-m3.1-flash`, `step-5`,
+  `qwen4-max`, `subq-savant-1.4-free`, and, with the `opencode-go/` prefix
+  only, `kimi-k3.1-pro` and `muse-ember-1.1`. The 29 models OpenCode Go no
+  longer serves are rejected locally: `beam-free`, `deepseek-flash`,
+  `deepseek-v4-flash`, `deepseek-v4-flash-vision-exp`, `glm-5`, `glm-5.1`,
+  `glm-5.2`, `grok-4.5`, `grok-4.6`, `hy3`, `hy3-preview`, `hy4-preview`,
+  `kimi-k2.5`, `kimi-k2.6`, `kimi-k2.7-code`, `longcat-2.0`,
+  `longcat-2.5-preview-free`, `mimo-v2-omni`, `mimo-v2-pro`, `mimo-v2.5`,
+  `mimo-v2.5-pro`, `minimax-m2.5`, `minimax-m2.7`,
+  `minimax-m3.1-flash-free`, `omen-alpha`, `qwen3.5-plus`, `qwen3.6-plus`,
+  `qwen3.7-max`, and `step-5-preview`. OpenCode Go's `kimi-k3` is
+  available as `opencode-go/kimi-k3`; for Kimi Code, see the Kimi entry
+  above. Claude Code's effort now reaches `minimax-m3.1-flash`, `step-5`,
+  and `beam-contributor` unchanged, and `opencode-go/kimi-k3.1-pro` as
+  `low`, `high`, or `max`. See the
+  [OpenCode Go provider page](https://claude-code-proxy.raine.dev/providers/opencode-go/#models).
+
 - A vLLM server, or a gateway in front of one such as LiteLLM, can serve
   Claude Code: set `CCP_VLLM_BASE_URL` (and `CCP_VLLM_API_KEY` when the
   server asks for a key), and select a model as

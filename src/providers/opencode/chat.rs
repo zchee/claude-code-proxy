@@ -906,8 +906,24 @@ fn map_reasoning_effort(req: &MessagesRequest, model: &str) -> anyhow::Result<Op
         return Ok(None);
     };
     let id = model.to_ascii_lowercase();
-    if id == "minimax-m4" {
+    // OpenCode Go lists all five Claude Code effort levels for these models.
+    if matches!(
+        id.as_str(),
+        "minimax-m4" | "minimax-m3.1-flash" | "step-5" | "beam-contributor"
+    ) {
         return Ok(Some(effort.into()));
+    }
+    // K3.1 Pro takes low, high, or max; Kimi Code maps medium to high and
+    // xhigh to max, and so does the proxy.
+    if id == "kimi-k3.1-pro" {
+        return Ok(Some(
+            match effort {
+                "low" => "low",
+                "medium" | "high" => "high",
+                _ => "max",
+            }
+            .into(),
+        ));
     }
     if ["glm-5.2", "glm-5-2", "glm-5p2"]
         .iter()
@@ -948,8 +964,8 @@ fn map_reasoning_effort(req: &MessagesRequest, model: &str) -> anyhow::Result<Op
             ),
         };
     }
-    // OpenCode exposes no selectable effort variants for the remaining chat
-    // models. Their native/default reasoning behavior remains in effect.
+    // The remaining chat models get no reasoning_effort, so each runs at its
+    // own default effort.
     Ok(None)
 }
 
@@ -2346,6 +2362,39 @@ mod tests {
 
     fn request(value: Value) -> MessagesRequest {
         serde_json::from_value(value).unwrap()
+    }
+
+    #[test]
+    fn request_maps_effort_for_refreshed_go_chat_models() {
+        let wire_effort = |model: &str, effort: &str| {
+            let req = request(json!({
+                "model": format!("opencode-go/{model}"),
+                "messages":[{"role":"user","content":"hi"}],
+                "output_config":{"effort":effort}
+            }));
+            serde_json::to_value(prepare_request(&req, model).unwrap()).unwrap()["reasoning_effort"]
+                .clone()
+        };
+        for model in [
+            "minimax-m4",
+            "minimax-m3.1-flash",
+            "step-5",
+            "beam-contributor",
+        ] {
+            for effort in ["low", "medium", "high", "xhigh", "max"] {
+                assert_eq!(wire_effort(model, effort), effort, "{model} {effort}");
+            }
+        }
+        for (effort, expected) in [
+            ("low", "low"),
+            ("medium", "high"),
+            ("high", "high"),
+            ("xhigh", "max"),
+            ("max", "max"),
+        ] {
+            assert_eq!(wire_effort("kimi-k3.1-pro", effort), expected, "{effort}");
+        }
+        assert!(wire_effort("hy4", "high").is_null());
     }
 
     #[test]

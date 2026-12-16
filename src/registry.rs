@@ -827,11 +827,11 @@ mod tests {
         for (model, owner) in [
             ("gpt-6-sol", "codex"),
             ("kimi-k2.6", "kimi"),
-            ("kimi-k3.1-pro", "kimi"),
             ("grok-4.7", "grok"),
             ("muse-spark-1.3", "muse"),
-            ("kimi-k2.7-code", "opencode"),
-            ("opencode-go/kimi-k2.6", "opencode"),
+            ("kimi-k3.1-pro", "kimi"),
+            ("glm-5.4", "opencode"),
+            ("opencode-go/kimi-k3.1-pro", "opencode"),
             ("cursor:gpt-5.5", "cursor"),
             ("haiku", "codex"),
             ("claude-opus-5-5", "codex"),
@@ -939,7 +939,8 @@ mod tests {
             // Kimi Code retires it on 2026-12-18, and OpenCode Go serves it
             // only by prefix.
             ("kimi-k3", None),
-            ("kimi-k2.7-code", Some("opencode")),
+            // OpenCode Go no longer serves it.
+            ("kimi-k2.7-code", None),
         ] {
             assert_eq!(owner(&without, model), expected, "{model}");
             assert_eq!(owner(&with, model), expected, "{model}");
@@ -1013,45 +1014,33 @@ mod tests {
     #[test]
     fn opencode_models_route_without_stealing_existing_provider_ids() {
         let registry = Registry::new(AliasProvider::Codex);
-        assert_eq!(
+        let owner = |model: &str| {
             registry
-                .provider_for_model("kimi-k2.7-code", None)
-                .unwrap()
-                .name(),
-            "opencode"
-        );
-        assert_eq!(
-            registry
-                .provider_for_model("opencode-go/kimi-k2.6", None)
-                .unwrap()
-                .name(),
-            "opencode"
-        );
-        assert_eq!(
-            registry
-                .provider_for_model("kimi-k2.6", None)
-                .unwrap()
-                .name(),
-            "kimi"
-        );
-        for (model, owner) in [
-            ("gpt-6-luna", "codex"),
-            ("gpt-5.6-luna", "codex"),
-            ("grok-4.5", "grok"),
-            ("grok-4.6", "grok"),
-            ("grok-4.7", "grok"),
+                .provider_for_model(model, None)
+                .map(|provider| provider.name())
+        };
+        assert_eq!(owner("glm-5.4"), Some("opencode"));
+        assert_eq!(owner("kimi-k3.1-pro"), Some("kimi"));
+        assert_eq!(owner("opencode-go/kimi-k3.1-pro"), Some("opencode"));
+        for (model, expected) in [
+            ("gpt-6-luna", Some("codex")),
+            ("gpt-5.6-luna", Some("codex")),
+            ("grok-4.7", Some("grok")),
+            ("kimi-k3.1-pro", Some("kimi")),
+            // Prefix-only so that a bare name never switches provider.
+            ("kimi-k3", None),
+            ("muse-ember-1.1", None),
         ] {
+            assert_eq!(owner(model), expected, "{model}");
             assert_eq!(
-                registry.provider_for_model(model, None).unwrap().name(),
-                owner
+                owner(&format!("opencode-go/{model}")),
+                Some("opencode"),
+                "opencode-go/{model}"
             );
-            assert_eq!(
-                registry
-                    .provider_for_model(&format!("opencode-go/{model}"), None)
-                    .unwrap()
-                    .name(),
-                "opencode"
-            );
+        }
+        // Dropped from the OpenCode Go catalog.
+        for model in ["opencode-go/glm-5.2", "opencode-go/kimi-k2.7-code"] {
+            assert_eq!(owner(model), None, "{model}");
         }
     }
 }
