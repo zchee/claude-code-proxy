@@ -9,11 +9,6 @@ use super::request::{Effort, ServiceTier};
 /// model cache (`model_catalog`) extends it, so models OpenAI ships to Codex
 /// work before a proxy release lists them.
 pub const ALLOWED_MODELS: &[&str] = &[
-    "gpt-5.2",
-    "gpt-5.3-codex",
-    "gpt-5.3-codex-spark",
-    "gpt-5.4",
-    "gpt-5.4-mini",
     "gpt-5.5",
     "gpt-5.6-luna",
     "gpt-5.6-sol",
@@ -356,10 +351,8 @@ mod tests {
             assert!(uses_responses_lite_with_full_lane(model, false), "{model}");
             assert!(uses_responses_lite_with_full_lane(model, true), "{model}");
         }
-        for model in ["gpt-5.2", "gpt-5.3-codex", "gpt-5.4", "gpt-5.5"] {
-            assert!(!uses_responses_lite_with_full_lane(model, false), "{model}");
-            assert!(!uses_responses_lite_with_full_lane(model, true), "{model}");
-        }
+        assert!(!uses_responses_lite_with_full_lane("gpt-5.5", false));
+        assert!(!uses_responses_lite_with_full_lane("gpt-5.5", true));
     }
 
     #[test]
@@ -367,7 +360,7 @@ mod tests {
         assert_eq!(full_lane_web_search_model("gpt-5.6-luna"), "gpt-5.6-sol");
         assert_eq!(full_lane_web_search_model("gpt-5.6-sol"), "gpt-5.6-sol");
         assert_eq!(full_lane_web_search_model("gpt-5.6-terra"), "gpt-5.6-terra");
-        assert_eq!(full_lane_web_search_model("gpt-5.4"), "gpt-5.4");
+        assert_eq!(full_lane_web_search_model("gpt-5.5"), "gpt-5.5");
         assert_eq!(full_lane_web_search_model("gpt-6-luna"), "gpt-6-sol");
         assert_eq!(full_lane_web_search_model("gpt-6-sol"), "gpt-6-sol");
     }
@@ -748,7 +741,7 @@ mod tests {
 
     #[test]
     fn allowed_models_accept_base() {
-        assert!(assert_allowed_model("gpt-5.4").is_ok());
+        assert!(assert_allowed_model("gpt-5.5").is_ok());
         assert!(assert_allowed_model("gpt-5.6-sol").is_ok());
         assert!(assert_allowed_model("gpt-5.6-terra").is_ok());
         assert!(assert_allowed_model("gpt-6-astra").is_ok());

@@ -2706,7 +2706,7 @@ mod tests {
             ("gpt-6-luna", "gpt-6-sol"),
             ("gpt-6-sol", "gpt-6-sol"),
             ("gpt-6.1-terra", "gpt-6.1-terra"),
-            ("gpt-5.4", "gpt-5.4"),
+            ("gpt-5.5", "gpt-5.5"),
         ] {
             for full_lane in [false, true] {
                 let mut model = resolved.to_string();
@@ -2731,7 +2731,7 @@ mod tests {
             ("gpt-6.2-astra", true),
             ("gpt-6.2-sol", true),
             ("gpt-6.3-astra", true),
-            ("gpt-5.4", false),
+            ("gpt-5.5", false),
         ] {
             let mut model = resolved.to_string();
             let lite = apply_model_lane_for_request(&mut model, &body, false);
@@ -3031,8 +3031,17 @@ mod tests {
         assert!(models.iter().any(|name| name == "gpt-6.3-astra"));
         assert!(models.iter().any(|name| name == "gpt-6.3-astra-fast"));
         assert!(!models.iter().any(|name| name == "gpt-6.3-astra-ultrafast"));
-        assert!(models.iter().any(|name| name == "gpt-5.4"));
-        assert!(models.iter().any(|name| name == "gpt-5.4-mini"));
+        assert!(models.iter().any(|name| name == "gpt-5.5"));
+        // Dropped from the Codex CLI's bundled catalog.
+        for retired in [
+            "gpt-5.2",
+            "gpt-5.3-codex",
+            "gpt-5.3-codex-spark",
+            "gpt-5.4",
+            "gpt-5.4-mini",
+        ] {
+            assert!(!models.iter().any(|name| name == retired), "{retired}");
+        }
         assert!(models.iter().any(|name| name == "gpt-6-astra-fast"));
         assert!(models.iter().any(|name| name == "gpt-6-astra-ultrafast"));
         assert!(!models.iter().any(|name| name == "gpt-6-sol-ultrafast"));

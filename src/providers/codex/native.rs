@@ -740,9 +740,9 @@ mod tests {
         assert_eq!(body["model"], "gpt-6-sol");
         assert!(resolved.use_responses_lite);
 
-        let mut fast = request(json!({"model":"gpt-5.4-fast","input":[]}));
+        let mut fast = request(json!({"model":"gpt-5.5-fast","input":[]}));
         let resolved = shape_native_request(&mut fast, false).unwrap();
-        assert_eq!(resolved.model, "gpt-5.4");
+        assert_eq!(resolved.model, "gpt-5.5");
         assert_eq!(fast["service_tier"], "priority");
     }
 
@@ -750,7 +750,7 @@ mod tests {
     fn native_request_preserves_parallel_tool_calls() {
         for parallel in [false, true] {
             let mut body = request(json!({
-                "model":"gpt-5.4",
+                "model":"gpt-5.5",
                 "input":[],
                 "parallel_tool_calls":parallel
             }));
@@ -891,7 +891,7 @@ mod tests {
     #[test]
     fn explicit_service_tier_is_preserved() {
         let mut body = request(json!({
-            "model":"gpt-5.4-fast",
+            "model":"gpt-5.5-fast",
             "service_tier":"flex",
             "input":[]
         }));

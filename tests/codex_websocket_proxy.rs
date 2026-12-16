@@ -904,7 +904,7 @@ async fn claude_ephemeral_forks_isolate_continuation_and_preserve_compaction_anc
     let r_fork = post(
         proxy_app.clone(),
         json!({
-            "model": "gpt-5.4",
+            "model": "gpt-5.5",
             "max_tokens": 64,
             "stream": false,
             "messages": [

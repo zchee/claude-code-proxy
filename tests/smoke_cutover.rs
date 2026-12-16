@@ -1117,7 +1117,7 @@ async fn smoke_codex_native_responses_preserves_parallel_tool_calls() {
     let _config_env = EnvGuard::set("CCP_CONFIG_DIR", config.path());
     let _base_url_env = EnvGuard::set("CCP_CODEX_BASE_URL", &upstream);
     let response = call_responses_body(json!({
-        "model":"gpt-5.4",
+        "model":"gpt-5.5",
         "input":"hello",
         "parallel_tool_calls":false
     }))
