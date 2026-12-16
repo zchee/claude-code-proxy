@@ -149,9 +149,9 @@ pub fn resolve(raw: &str) -> Option<ModelSpec> {
 }
 
 /// Models advertised only as `opencode-go/<id>`. A bare id here belongs to
-/// another provider (Codex, Grok, Kimi), names a first-party Claude or Muse
-/// model, or is a Kimi Code id being retired, so it never routes to OpenCode Go
-/// implicitly.
+/// another provider (Codex, Grok, Kimi, Muse), names a first-party Claude
+/// model, or is a Kimi Code id being retired, so it never routes to OpenCode
+/// Go implicitly.
 const PREFIX_ONLY_MODELS: &[&str] = &[
     "gpt-6-luna",
     "gpt-5.6-luna",

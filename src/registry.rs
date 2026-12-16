@@ -592,13 +592,14 @@ mod tests {
     }
 
     #[test]
-    fn the_five_muse_models_route_to_muse() {
+    fn the_muse_models_route_to_muse() {
         let registry = Registry::new(AliasProvider::Codex);
         for model in [
             "muse-spark-1.3",
             "muse-spark-1.2",
             "muse-wonder-1.0",
             "muse-wonder-full-1.0",
+            "muse-ember-1.1",
             "muse-ember-1.0",
             "muse-spark-1.3[1m]",
         ] {
@@ -608,7 +609,7 @@ mod tests {
                 "{model}"
             );
         }
-        assert_eq!(registry.supported_models_for("muse").len(), 5);
+        assert_eq!(registry.supported_models_for("muse").len(), 6);
         // OpenCode Go serves two contributor ids itself; they stay its own.
         for model in ["muse-spark-1.3-contributor", "muse-spark-1.2-contributor"] {
             assert_eq!(
@@ -1029,7 +1030,7 @@ mod tests {
             ("kimi-k3.1-pro", Some("kimi")),
             // Prefix-only so that a bare name never switches provider.
             ("kimi-k3", None),
-            ("muse-ember-1.1", None),
+            ("muse-ember-1.1", Some("muse")),
         ] {
             assert_eq!(owner(model), expected, "{model}");
             assert_eq!(

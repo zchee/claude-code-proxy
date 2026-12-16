@@ -5,6 +5,7 @@ pub const MUSE_MODELS: &[&str] = &[
     "muse-spark-1.2",
     "muse-wonder-1.0",
     "muse-wonder-full-1.0",
+    "muse-ember-1.1",
     "muse-ember-1.0",
 ];
 
@@ -39,11 +40,11 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_five_public_models_are_allowed() {
+    fn every_public_model_is_allowed() {
         for model in MUSE_MODELS {
             assert!(assert_allowed_model(model).is_ok(), "{model}");
         }
-        assert_eq!(MUSE_MODELS.len(), 5);
+        assert_eq!(MUSE_MODELS.len(), 6);
     }
 
     #[test]

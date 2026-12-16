@@ -221,6 +221,6 @@ mod tests {
         let provider = MuseProvider::new();
         assert!(provider.client.get().is_none());
         assert_eq!(provider.name(), "muse");
-        assert_eq!(provider.supported_models().len(), 5);
+        assert_eq!(provider.supported_models().len(), 6);
     }
 }

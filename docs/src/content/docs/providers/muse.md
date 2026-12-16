@@ -52,7 +52,7 @@ Logging out in the Muse CLI may revoke the shared key and stop the proxy from wo
 
 ## Models
 
-The registered IDs are `muse-spark-1.3`, `muse-spark-1.2`, `muse-wonder-1.0`, `muse-wonder-full-1.0`, and `muse-ember-1.0`. The `-contributor` variants and the hidden image model in Meta's catalog are not registered for Muse. OpenCode Go registers `muse-spark-1.3-contributor` and `muse-spark-1.2-contributor` as its own models, so those IDs route to OpenCode Go and use its API key, not your Muse login. Use the same Muse ID for `ANTHROPIC_MODEL` and `ANTHROPIC_SMALL_FAST_MODEL`.
+The registered IDs are `muse-spark-1.3`, `muse-spark-1.2`, `muse-wonder-1.0`, `muse-wonder-full-1.0`, `muse-ember-1.1`, and `muse-ember-1.0`. Meta recommends `muse-ember-1.1` over `muse-ember-1.0` for new work; both take the same requests. The `-contributor` variants and the hidden image model in Meta's catalog are not registered for Muse. OpenCode Go registers `muse-spark-1.3-contributor` and `muse-spark-1.2-contributor` as its own models, so those IDs route to OpenCode Go and use its API key, not your Muse login. Use the same Muse ID for `ANTHROPIC_MODEL` and `ANTHROPIC_SMALL_FAST_MODEL`.
 
 ```sh
 ANTHROPIC_MODEL=muse-spark-1.3 \
@@ -67,6 +67,7 @@ CLAUDE_CODE_MAX_CONTEXT_TOKENS=1007997 \
 | `muse-spark-1.2` | 1,007,997 | 128,000 | Text, images | `low` to `xhigh`; `max` is sent as `xhigh` |
 | `muse-wonder-1.0` | 1,007,997 | 128,000 | Text, images | `low` to `max` |
 | `muse-wonder-full-1.0` | 1,007,997 | 128,000 | Text, images | `low` to `max` |
+| `muse-ember-1.1` | 1,007,997 | 128,000 | Text, images | `low` to `max` |
 | `muse-ember-1.0` | 1,007,997 | 128,000 | Text, images | `low` to `max` |
 
 Every Muse model has a 1,007,997 token context window. Claude Code treats unknown model IDs as 200,000 tokens, so set `CLAUDE_CODE_MAX_CONTEXT_TOKENS=1007997` when using them. `max_tokens` above 128,000 is lowered to 128,000.
