@@ -2462,7 +2462,7 @@ async fn vertex_mistral_synthetic_content_after_the_finish_reason_is_an_error() 
 /// `ccp-project`, and the `model` value of the request body. The general
 /// open-model guide calls `v1` in `global`; the Llama 4 page calls
 /// `v1beta1` in `us-east5`.
-const OPEN_MODELS: [(&str, &str, &str); 6] = [
+const OPEN_MODELS: [(&str, &str, &str); 7] = [
     (
         "vertex/openai/gpt-oss-120b-maas",
         "/v1/projects/ccp-project/locations/global/endpoints/openapi/chat/completions",
@@ -2492,6 +2492,11 @@ const OPEN_MODELS: [(&str, &str, &str); 6] = [
         "vertex/deepseek-ai/deepseek-v4.1-flash-maas",
         "/v1/projects/ccp-project/locations/global/endpoints/openapi/chat/completions",
         "deepseek-ai/deepseek-v4.1-flash-maas",
+    ),
+    (
+        "vertex/deepseek-ai/deepseek-v4.1-flash-1017-maas",
+        "/v1/projects/ccp-project/locations/global/endpoints/openapi/chat/completions",
+        "deepseek-ai/deepseek-v4.1-flash-1017-maas",
     ),
 ];
 
@@ -3084,7 +3089,7 @@ async fn vertex_open_models_synthetic_count_tokens_is_answered_locally() {
 // Every family together.
 
 /// Every name the provider advertises, as Google's model pages spell them.
-const VERTEX_NAMES: [&str; 69] = [
+const VERTEX_NAMES: [&str; 73] = [
     "gemini-3-flash-preview",
     "gemini-3.1-flash-lite",
     "gemini-3.1-pro-preview",
@@ -3131,7 +3136,6 @@ const VERTEX_NAMES: [&str; 69] = [
     "vertex/anthropic/claude-haiku-5-5",
     "vertex/anthropic/claude-opus-4-6",
     "vertex/anthropic/claude-sonnet-4-6",
-    "vertex/anthropic/claude-opus-4-5@20251101",
     "vertex/anthropic/claude-haiku-4-5@20251001",
     "vertex/xai/grok-4.7",
     "vertex/xai/grok-4.6",
@@ -3140,7 +3144,11 @@ const VERTEX_NAMES: [&str; 69] = [
     "vertex/xai/grok-4.3",
     "vertex/meta/muse-spark-1.3",
     "vertex/meta/muse-wonder-1.0",
+    "vertex/meta/muse-ember-1.1",
     "vertex/meta/muse-ember-1.0",
+    "vertex/openai/gpt-6.3-astra",
+    "vertex/openai/gpt-6.2-astra",
+    "vertex/openai/gpt-6.2-sol",
     "vertex/openai/gpt-6-astra",
     "vertex/openai/gpt-6.1-sol",
     "vertex/openai/gpt-6.1-terra",
@@ -3154,6 +3162,7 @@ const VERTEX_NAMES: [&str; 69] = [
     "vertex/meta/llama-4-maverick-17b-128e-instruct-maas",
     "vertex/meta/llama-4-scout-17b-16e-instruct-maas",
     "vertex/deepseek-ai/deepseek-v4.1-flash-maas",
+    "vertex/deepseek-ai/deepseek-v4.1-flash-1017-maas",
 ];
 
 #[tokio::test]

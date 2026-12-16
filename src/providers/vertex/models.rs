@@ -386,7 +386,6 @@ pub const PARTNER_MODELS: &[PartnerModel] = &[
     partner(Family::Claude, "anthropic", "claude-haiku-5-5"),
     partner(Family::Claude, "anthropic", "claude-opus-4-6"),
     partner(Family::Claude, "anthropic", "claude-sonnet-4-6"),
-    partner(Family::Claude, "anthropic", "claude-opus-4-5@20251101"),
     partner(Family::Claude, "anthropic", "claude-haiku-4-5@20251001"),
     partner(Family::Grok, "xai", "grok-4.7"),
     partner(Family::Grok, "xai", "grok-4.6"),
@@ -395,7 +394,11 @@ pub const PARTNER_MODELS: &[PartnerModel] = &[
     partner(Family::Grok, "xai", "grok-4.3"),
     partner(Family::MetaMuse, "meta", "muse-spark-1.3"),
     partner(Family::MetaMuse, "meta", "muse-wonder-1.0"),
+    partner(Family::MetaMuse, "meta", "muse-ember-1.1"),
     partner(Family::MetaMuse, "meta", "muse-ember-1.0"),
+    partner(Family::OpenAi, "openai", "gpt-6.3-astra"),
+    partner(Family::OpenAi, "openai", "gpt-6.2-astra"),
+    partner(Family::OpenAi, "openai", "gpt-6.2-sol"),
     partner(Family::OpenAi, "openai", "gpt-6-astra"),
     partner(Family::OpenAi, "openai", "gpt-6.1-sol"),
     partner(Family::OpenAi, "openai", "gpt-6.1-terra"),
@@ -519,6 +522,12 @@ pub const OPEN_MODELS: &[OpenModel] = &[
     open_model(
         "deepseek-ai",
         "deepseek-v4.1-flash-maas",
+        ThinkingControl::NoSwitch,
+        ToolChoiceRule::Any,
+    ),
+    open_model(
+        "deepseek-ai",
+        "deepseek-v4.1-flash-1017-maas",
         ThinkingControl::NoSwitch,
         ToolChoiceRule::Any,
     ),
@@ -1074,7 +1083,7 @@ mod tests {
     #[test]
     fn advertised_models_are_the_registered_ids_bare_and_prefixed() {
         let advertised = advertised_models();
-        assert_eq!(advertised.len(), 69);
+        assert_eq!(advertised.len(), 73);
         for (id, _) in EXPECTED {
             assert!(advertised.contains(&id.to_string()), "{id}");
             assert!(advertised.contains(&format!("vertex/{id}")), "{id}");
@@ -1203,14 +1212,6 @@ mod tests {
             LocationRule::Inherit,
         ),
         (
-            "vertex/anthropic/claude-opus-4-5@20251101",
-            Family::Claude,
-            WireFormat::AnthropicMessages,
-            "claude-opus-4-5@20251101",
-            "v1",
-            LocationRule::Inherit,
-        ),
-        (
             "vertex/anthropic/claude-haiku-4-5@20251001",
             Family::Claude,
             WireFormat::AnthropicMessages,
@@ -1275,12 +1276,44 @@ mod tests {
             LocationRule::Fixed("global"),
         ),
         (
+            "vertex/meta/muse-ember-1.1",
+            Family::MetaMuse,
+            PUBLISHER_RESPONSES,
+            "muse-ember-1.1",
+            "v1",
+            LocationRule::Fixed("global"),
+        ),
+        (
             "vertex/meta/muse-ember-1.0",
             Family::MetaMuse,
             PUBLISHER_RESPONSES,
             "muse-ember-1.0",
             "v1",
             LocationRule::Fixed("global"),
+        ),
+        (
+            "vertex/openai/gpt-6.3-astra",
+            Family::OpenAi,
+            PUBLISHER_RESPONSES,
+            "gpt-6.3-astra",
+            "v1",
+            LocationRule::Inherit,
+        ),
+        (
+            "vertex/openai/gpt-6.2-astra",
+            Family::OpenAi,
+            PUBLISHER_RESPONSES,
+            "gpt-6.2-astra",
+            "v1",
+            LocationRule::Inherit,
+        ),
+        (
+            "vertex/openai/gpt-6.2-sol",
+            Family::OpenAi,
+            PUBLISHER_RESPONSES,
+            "gpt-6.2-sol",
+            "v1",
+            LocationRule::Inherit,
         ),
         (
             "vertex/openai/gpt-6-astra",
@@ -1524,7 +1557,7 @@ mod tests {
         .unwrap();
         let endpoints = crate::config::resolve_vertex_endpoints(config.path());
         let listed = advertised_models_with(&endpoints);
-        assert_eq!(listed.len(), 70, "{listed:?}");
+        assert_eq!(listed.len(), 74, "{listed:?}");
         assert!(listed.iter().any(|name| name == "vertex/endpoint/my-llm"));
         assert!(!listed.iter().any(|name| name.contains("broken")));
         let mut sorted = listed.clone();
@@ -1724,7 +1757,7 @@ mod tests {
 
     /// The Claude names of the Vertex AI model list, each under
     /// `vertex/anthropic/`.
-    const CLAUDE_NAMES: [&str; 14] = [
+    const CLAUDE_NAMES: [&str; 13] = [
         "vertex/anthropic/claude-fable-5-2",
         "vertex/anthropic/claude-fable-5-1",
         "vertex/anthropic/claude-fable-5",
@@ -1737,7 +1770,6 @@ mod tests {
         "vertex/anthropic/claude-haiku-5-5",
         "vertex/anthropic/claude-opus-4-6",
         "vertex/anthropic/claude-sonnet-4-6",
-        "vertex/anthropic/claude-opus-4-5@20251101",
         "vertex/anthropic/claude-haiku-4-5@20251001",
     ];
 
@@ -1761,7 +1793,11 @@ mod tests {
                     "vertex/xai/grok-4.3",
                     "vertex/meta/muse-spark-1.3",
                     "vertex/meta/muse-wonder-1.0",
+                    "vertex/meta/muse-ember-1.1",
                     "vertex/meta/muse-ember-1.0",
+                    "vertex/openai/gpt-6.3-astra",
+                    "vertex/openai/gpt-6.2-astra",
+                    "vertex/openai/gpt-6.2-sol",
                     "vertex/openai/gpt-6-astra",
                     "vertex/openai/gpt-6.1-sol",
                     "vertex/openai/gpt-6.1-terra",
@@ -1775,6 +1811,7 @@ mod tests {
                     "vertex/meta/llama-4-maverick-17b-128e-instruct-maas",
                     "vertex/meta/llama-4-scout-17b-16e-instruct-maas",
                     "vertex/deepseek-ai/deepseek-v4.1-flash-maas",
+                    "vertex/deepseek-ai/deepseek-v4.1-flash-1017-maas",
                 ]
                 .map(str::to_string),
             )
@@ -1830,12 +1867,16 @@ mod tests {
             vec![
                 "vertex/meta/muse-spark-1.3",
                 "vertex/meta/muse-wonder-1.0",
+                "vertex/meta/muse-ember-1.1",
                 "vertex/meta/muse-ember-1.0",
             ]
         );
         assert_eq!(
             Family::OpenAi.model_names(),
             vec![
+                "vertex/openai/gpt-6.3-astra",
+                "vertex/openai/gpt-6.2-astra",
+                "vertex/openai/gpt-6.2-sol",
                 "vertex/openai/gpt-6-astra",
                 "vertex/openai/gpt-6.1-sol",
                 "vertex/openai/gpt-6.1-terra",
@@ -1850,7 +1891,7 @@ mod tests {
                 "vertex/mistralai/codestral-2",
             ]
         );
-        assert_eq!(Family::Claude.model_names().len(), 14);
+        assert_eq!(Family::Claude.model_names().len(), 13);
         assert_eq!(Family::Gemini.model_names().len(), 34);
         let every: usize = Family::ALL
             .into_iter()
@@ -1926,6 +1967,13 @@ mod tests {
         (
             "vertex/deepseek-ai/deepseek-v4.1-flash-maas",
             "deepseek-ai/deepseek-v4.1-flash-maas",
+            "v1",
+            LocationRule::Inherit,
+            OPEN_NO_SWITCH,
+        ),
+        (
+            "vertex/deepseek-ai/deepseek-v4.1-flash-1017-maas",
+            "deepseek-ai/deepseek-v4.1-flash-1017-maas",
             "v1",
             LocationRule::Inherit,
             OPEN_NO_SWITCH,
@@ -2095,6 +2143,7 @@ mod tests {
                 "vertex/meta/llama-4-maverick-17b-128e-instruct-maas",
                 "vertex/meta/llama-4-scout-17b-16e-instruct-maas",
                 "vertex/deepseek-ai/deepseek-v4.1-flash-maas",
+                "vertex/deepseek-ai/deepseek-v4.1-flash-1017-maas",
             ]
         );
         // Muse and Llama share `meta`, and gpt-* and gpt-oss share `openai`,

@@ -5,6 +5,15 @@ description: Release notes for claude-code-proxy.
 
 ## Unreleased
 
+- Vertex AI lists the models Google added to its model pages:
+  `vertex/openai/gpt-6.3-astra`, `vertex/openai/gpt-6.2-astra`,
+  `vertex/openai/gpt-6.2-sol`, `vertex/meta/muse-ember-1.1` (Preview) and
+  `vertex/deepseek-ai/deepseek-v4.1-flash-1017-maas` (Preview, available
+  until at least 2026-12-31). `vertex/anthropic/claude-opus-4-5@20251101`
+  is no longer listed because Google deprecated it; the name still
+  resolves. See the
+  [Vertex AI provider page](https://claude-code-proxy.raine.dev/providers/vertex/).
+
 - Muse users can select Muse Ember 1.1 as `muse-ember-1.1`, which Meta
   recommends over `muse-ember-1.0` for new work. The bare name goes to Muse;
   OpenCode Go's model of that name stays `opencode-go/muse-ember-1.1`.

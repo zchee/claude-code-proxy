@@ -296,12 +296,12 @@ curl -sS http://127.0.0.1:18765/v1/messages -H 'content-type: application/json' 
 | Family | Registered names |
 | --- | --- |
 | Gemini | `gemini-4-argon`, `gemini-4-carbon`, `gemini-4-hydrogen`, `gemini-4-neon`, `gemini-3.8-flash`, `gemini-3.8-flash-cyber`, `gemini-3.7-flash`, `gemini-3.5-flash`, `gemini-3.5-flash-lite`, `gemini-3.1-flash-lite`, `gemini-3.1-pro-preview`, `gemini-3-flash-preview`, and the [`-fast` names](#priority-paygo) `gemini-4-argon-fast`, `gemini-4-carbon-fast`, `gemini-4-hydrogen-fast`, `gemini-4-neon-fast`, `gemini-3.8-flash-cyber-fast`, each also as `vertex/<model-id>` |
-| Anthropic Claude | `vertex/anthropic/claude-fable-5-2`, `vertex/anthropic/claude-fable-5-1`, `vertex/anthropic/claude-fable-5`, `vertex/anthropic/claude-opus-5-5`, `vertex/anthropic/claude-opus-5`, `vertex/anthropic/claude-opus-4-8`, `vertex/anthropic/claude-opus-4-7`, `vertex/anthropic/claude-sonnet-5-5`, `vertex/anthropic/claude-sonnet-5`, `vertex/anthropic/claude-haiku-5-5`, `vertex/anthropic/claude-opus-4-6`, `vertex/anthropic/claude-sonnet-4-6`, `vertex/anthropic/claude-opus-4-5@20251101`, `vertex/anthropic/claude-haiku-4-5@20251001` |
+| Anthropic Claude | `vertex/anthropic/claude-fable-5-2`, `vertex/anthropic/claude-fable-5-1`, `vertex/anthropic/claude-fable-5`, `vertex/anthropic/claude-opus-5-5`, `vertex/anthropic/claude-opus-5`, `vertex/anthropic/claude-opus-4-8`, `vertex/anthropic/claude-opus-4-7`, `vertex/anthropic/claude-sonnet-5-5`, `vertex/anthropic/claude-sonnet-5`, `vertex/anthropic/claude-haiku-5-5`, `vertex/anthropic/claude-opus-4-6`, `vertex/anthropic/claude-sonnet-4-6`, `vertex/anthropic/claude-haiku-4-5@20251001` |
 | xAI Grok | `vertex/xai/grok-4.7`, `vertex/xai/grok-4.6`, `vertex/xai/grok-4.20-reasoning`, `vertex/xai/grok-4.20-non-reasoning`, `vertex/xai/grok-4.3` |
-| OpenAI | `vertex/openai/gpt-6-astra`, `vertex/openai/gpt-6.1-sol`, `vertex/openai/gpt-6.1-terra`, `vertex/openai/gpt-6-luna` |
-| Meta Muse | `vertex/meta/muse-spark-1.3`, `vertex/meta/muse-wonder-1.0`, `vertex/meta/muse-ember-1.0` |
+| OpenAI | `vertex/openai/gpt-6.3-astra`, `vertex/openai/gpt-6.2-astra`, `vertex/openai/gpt-6.2-sol`, `vertex/openai/gpt-6-astra`, `vertex/openai/gpt-6.1-sol`, `vertex/openai/gpt-6.1-terra`, `vertex/openai/gpt-6-luna` |
+| Meta Muse | `vertex/meta/muse-spark-1.3`, `vertex/meta/muse-wonder-1.0`, `vertex/meta/muse-ember-1.1`, `vertex/meta/muse-ember-1.0` |
 | Mistral | `vertex/mistralai/mistral-medium-3`, `vertex/mistralai/mistral-small-2503`, `vertex/mistralai/codestral-2` |
-| Managed open models | `vertex/openai/gpt-oss-120b-maas`, `vertex/zai-org/glm-5.2-maas`, `vertex/google/gemma-4-26b-a4b-it-maas`, `vertex/meta/llama-4-maverick-17b-128e-instruct-maas`, `vertex/meta/llama-4-scout-17b-16e-instruct-maas`, `vertex/deepseek-ai/deepseek-v4.1-flash-maas` |
+| Managed open models | `vertex/openai/gpt-oss-120b-maas`, `vertex/zai-org/glm-5.2-maas`, `vertex/google/gemma-4-26b-a4b-it-maas`, `vertex/meta/llama-4-maverick-17b-128e-instruct-maas`, `vertex/meta/llama-4-scout-17b-16e-instruct-maas`, `vertex/deepseek-ai/deepseek-v4.1-flash-maas`, `vertex/deepseek-ai/deepseek-v4.1-flash-1017-maas` |
 
 Only Gemini IDs are accepted bare. A bare `claude-*`, `gpt-*`, `grok-*`, or `muse-*` ID keeps its own provider and never reaches Vertex AI: `claude-opus-5-5` is an Anthropic-style alias that follows the alias provider setting (`aliasProvider`, Codex by default), `gpt-6.1-sol` is Codex, `grok-4.7` is Grok, and `muse-spark-1.3` is Muse. The `vertex/<publisher>/` prefix is what selects Vertex AI. The managed open models are listed and accepted only in that form: a bare `glm-5.2-maas` or `gpt-oss-120b-maas` never reaches Vertex AI. A trailing `[1m]` is removed before routing, as for every model.
 
@@ -417,7 +417,7 @@ Claude requests are passed through as Anthropic Messages. A streaming request go
 https://aiplatform.googleapis.com/v1/projects/<project>/locations/<location>/publishers/anthropic/models/<model>:streamRawPredict
 ```
 
-The model ID goes into the URL as written, including an `@<date>` suffix such as `claude-opus-4-5@20251101`. Every registered Claude model is generally available on Vertex AI, according to Google's model pages.
+The model ID goes into the URL as written, including an `@<date>` suffix such as `claude-haiku-4-5@20251001`. Every registered Claude model is generally available on Vertex AI, according to Google's model pages. `claude-opus-4-5@20251101` is no longer listed, because Google marks Claude Opus 4.5 as deprecated; the name still resolves and is sent as written.
 
 ### Claude location
 
@@ -555,7 +555,7 @@ Grok's stored responses on Vertex AI (`store: true`, `previous_response_id`) are
 
 | Item | Detail |
 | --- | --- |
-| Names | `vertex/openai/gpt-6-astra`, `vertex/openai/gpt-6.1-sol`, `vertex/openai/gpt-6.1-terra`, `vertex/openai/gpt-6-luna`, and any `vertex/openai/gpt-<…>` that does not end in `-maas` |
+| Names | `vertex/openai/gpt-6.3-astra`, `vertex/openai/gpt-6.2-astra`, `vertex/openai/gpt-6.2-sol`, `vertex/openai/gpt-6-astra`, `vertex/openai/gpt-6.1-sol`, `vertex/openai/gpt-6.1-terra`, `vertex/openai/gpt-6-luna`, and any `vertex/openai/gpt-<…>` that does not end in `-maas` |
 | Status | Private Preview, according to Google. The project needs preview access and allowlisting besides Model Garden enablement |
 | Location | The configured location, or an override for `openai` or `openai/<model-id>`. Google documents `global` and `us` |
 | Effort | Sent as `reasoning.effort`: `low`, `medium`, `high`, `xhigh`, or `max`, as Claude Code's effort maps through the translator. Google documents adjustable effort with `medium` as its example |
@@ -567,7 +567,7 @@ Google documents that reasoning summaries and hosted tools (web search, file sea
 
 | Item | Detail |
 | --- | --- |
-| Names | `vertex/meta/muse-spark-1.3`, `vertex/meta/muse-wonder-1.0`, `vertex/meta/muse-ember-1.0`, and any `vertex/meta/muse-<…>` that does not end in `-maas` |
+| Names | `vertex/meta/muse-spark-1.3`, `vertex/meta/muse-wonder-1.0`, `vertex/meta/muse-ember-1.1`, `vertex/meta/muse-ember-1.0`, and any `vertex/meta/muse-<…>` that does not end in `-maas` |
 | Status | Preview, according to Google's model pages |
 | Location | Always `global`, the only location Google documents. The configured location and a `meta` override do not change it; only an override naming the model, such as `meta/muse-spark-1.3`, does |
 | Effort | Not sent; Google does not document an effort control for Muse |
@@ -638,6 +638,7 @@ The body's `model` is the name without `vertex/`, such as `zai-org/glm-5.2-maas`
 | `vertex/meta/llama-4-maverick-17b-128e-instruct-maas` | `v1beta1` | always `us-east5`, unless an override names the model | not sent | every value |
 | `vertex/meta/llama-4-scout-17b-16e-instruct-maas` | `v1beta1` | always `us-east5`, unless an override names the model | not sent | every value |
 | `vertex/deepseek-ai/deepseek-v4.1-flash-maas` | `v1` | the configured location, or an override | not sent | every value |
+| `vertex/deepseek-ai/deepseek-v4.1-flash-1017-maas` | `v1` | the configured location, or an override | not sent | every value |
 
 An override is one for the publisher or for the model, such as `zai-org` or `zai-org/glm-5.2-maas`. Google's pages show `global` for gpt-oss, GLM, Gemma, and DeepSeek. None of the Google pages read for this provider says whether these models are generally available or in Preview.
 
@@ -950,7 +951,7 @@ No request to Vertex AI was observed while this provider was built. The request 
 | Managed open models | A stream sends reasoning as `delta.reasoning_content`. Google shows `reasoning_content` only in a whole response. | No error; no thinking appears, or the reasoning appears in the answer text. |
 | Managed open models | Enabling the model in Model Garden with the roles above is all the access a project needs. Google's pages establish no separate licence acceptance. | HTTP 403 for an enabled model. |
 | Llama 4 | The Llama page's `v1beta1` and `us-east5` are right, rather than the general guide's `v1` and `global`. | HTTP 404. An override naming the model, such as `meta/llama-4-scout-17b-16e-instruct-maas=global`, moves the location; the API version stays `v1beta1`. |
-| DeepSeek | The body's `model` is `deepseek-ai/deepseek-v4.1-flash-maas`. Google's pages name the publisher and the ID but show no request with this string. | HTTP 400 or 404 naming the model. |
+| DeepSeek | The body's `model` is `deepseek-ai/deepseek-v4.1-flash-maas` (or `deepseek-ai/deepseek-v4.1-flash-1017-maas`). Google's pages name the publisher and the ID but show no request with this string. | HTTP 400 or 404 naming the model. |
 | GLM, Gemma | Both accept `chat_template_kwargs.enable_thinking` with `true` and `false`. Google's thinking page shows GLM with `false` and Gemma with `true`. | HTTP 400 naming `chat_template_kwargs`. |
 | Gemma, Llama 4, DeepSeek | The models take function tools. Google documents tool calling for GLM and gpt-oss, not for these. | HTTP 400 when tools are sent, or the model never calls a tool. |
 | Deployed endpoints | A dedicated host takes the same `/v1/projects/<project>/locations/<location>/endpoints/<endpoint-id>/chat/completions` path as the regional host. Google shows the path on the regional host only. | HTTP 404 from the dedicated host for an endpoint that exists. |
