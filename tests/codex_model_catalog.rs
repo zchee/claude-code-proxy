@@ -45,7 +45,7 @@ fn write_catalog(dir: &TempDir, extra: &str) {
             "fetched_at":"2020-01-01T00:00:00Z", "client_version":"0.1.0", "etag":"fixture",
             "models":[entry(extra,true,"list",true), entry("gpt-test-hidden",true,"hide",false),
                 entry("gpt-test-denied",false,"list",true),
-                entry("gpt-5.4",true,"list",true), entry("gpt-6.1-terra",false,"hide",false),
+                entry("gpt-5.5",true,"list",true), entry("gpt-6.1-terra",false,"hide",false),
                 entry("opus",true,"list",false), entry("gpt-test-forged-fast",true,"list",true),
                 {"slug":"gpt-test-incomplete"}]
         }))
@@ -161,7 +161,7 @@ async fn catalog_drives_discovery_routing_tiers_and_lanes_in_actual_process() {
             false,
             Some("priority"),
         ),
-        ("gpt-5.4", "gpt-5.4", false, None),
+        ("gpt-5.5", "gpt-5.5", false, None),
         ("gpt-6.1-terra", "gpt-6.1-terra", true, None),
         ("opus", "gpt-6-sol", true, None),
         (

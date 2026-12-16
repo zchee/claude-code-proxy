@@ -942,7 +942,7 @@ async fn known_model_reaches_codex_provider() {
                 .uri("/v1/messages")
                 .header("content-type", "application/json")
                 .body(body_string(
-                    r#"{"model":"gpt-5.4","messages":[{"role":"user","content":"hello"}]}"#,
+                    r#"{"model":"gpt-5.5","messages":[{"role":"user","content":"hello"}]}"#,
                 ))
                 .unwrap(),
         )
@@ -970,7 +970,7 @@ async fn count_tokens_routes_to_provider() {
                 .uri("/v1/messages/count_tokens")
                 .header("content-type", "application/json")
                 .body(body_string(
-                    r#"{"model":"gpt-5.4","messages":[{"role":"user","content":"hello"}]}"#,
+                    r#"{"model":"gpt-5.5","messages":[{"role":"user","content":"hello"}]}"#,
                 ))
                 .unwrap(),
         )
@@ -1301,7 +1301,7 @@ async fn native_responses_route_is_disabled_by_default_option() {
                 .method(Method::POST)
                 .uri("/v1/responses")
                 .header("content-type", "application/json")
-                .body(body_string(r#"{"model":"gpt-5.4","input":"hello"}"#))
+                .body(body_string(r#"{"model":"gpt-5.5","input":"hello"}"#))
                 .unwrap(),
         )
         .await
@@ -1630,7 +1630,7 @@ async fn monitor_records_successful_request_events() {
                 .header("content-type", "application/json")
                 .header("x-claude-code-session-id", "project-session")
                 .body(body_string(
-                    r##"{"model":"gpt-5.4","messages":[{"role":"user","content":"hello"}],"system":[{"type":"text","text":"x-anthropic-billing-header: cc_version=2.1.177.45c"},{"type":"text","text":"You are a Claude agent, built on Anthropic's Claude Agent SDK.","cache_control":{"type":"ephemeral"}},{"type":"text","text":"\nYou are an interactive agent.\n\n# Environment\nYou have been invoked in the following environment: \n - Primary working directory: /projects/example\n - Is a git repository: true","cache_control":{"type":"ephemeral"}}],"output_config":{"effort":"high"}}"##,
+                    r##"{"model":"gpt-5.5","messages":[{"role":"user","content":"hello"}],"system":[{"type":"text","text":"x-anthropic-billing-header: cc_version=2.1.177.45c"},{"type":"text","text":"You are a Claude agent, built on Anthropic's Claude Agent SDK.","cache_control":{"type":"ephemeral"}},{"type":"text","text":"\nYou are an interactive agent.\n\n# Environment\nYou have been invoked in the following environment: \n - Primary working directory: /projects/example\n - Is a git repository: true","cache_control":{"type":"ephemeral"}}],"output_config":{"effort":"high"}}"##,
                 ))
                 .unwrap(),
         )
@@ -1658,7 +1658,7 @@ async fn monitor_records_successful_request_events() {
     assert_eq!(state.recent[0].project.as_deref(), Some("example"));
     assert_eq!(state.sessions[0].project.as_deref(), Some("example"));
     assert_eq!(state.recent[0].provider.as_deref(), Some("codex"));
-    assert_eq!(state.recent[0].model.as_deref(), Some("gpt-5.4"));
+    assert_eq!(state.recent[0].model.as_deref(), Some("gpt-5.5"));
     assert_eq!(state.recent[0].effort.as_deref(), Some("high"));
     assert!(state.recent[0].input_tokens.is_some());
 }

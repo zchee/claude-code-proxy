@@ -28,7 +28,7 @@ Prefer prefixed IDs:
 - `cursor-plan:<model-id>` uses plan mode.
 - `cursor-ask:<model-id>` uses ask mode.
 
-Legacy IDs such as `cursor`, `cursor-plan`, `cursor-ask`, `composer-2.5`, and `composer-2.5-fast` remain available. Prefixes avoid collisions, so `gpt-5.2` can route to Codex while `cursor:gpt-5.2` routes to Cursor.
+Legacy IDs such as `cursor`, `cursor-plan`, `cursor-ask`, `composer-2.5`, and `composer-2.5-fast` remain available. Prefixes avoid collisions, so `gpt-5.5` can route to Codex while `cursor:gpt-5.5` routes to Cursor.
 
 The provider reads Cursor Agent's current model catalog at runtime. Use:
 

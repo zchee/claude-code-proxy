@@ -5,6 +5,11 @@ description: Release notes for claude-code-proxy.
 
 ## Unreleased
 
+- Codex no longer lists or accepts `gpt-5.2`, `gpt-5.3-codex`,
+  `gpt-5.3-codex-spark`, `gpt-5.4`, and `gpt-5.4-mini` by default, because
+  the Codex CLI's model catalog no longer carries them. A model that the
+  local Codex CLI model cache still lists keeps working through that cache.
+
 - Vertex AI lists the models Google added to its model pages:
   `vertex/openai/gpt-6.3-astra`, `vertex/openai/gpt-6.2-astra`,
   `vertex/openai/gpt-6.2-sol`, `vertex/meta/muse-ember-1.1` (Preview) and
