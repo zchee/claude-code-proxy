@@ -1,6 +1,9 @@
 use std::collections::HashMap;
 
 pub const KIMI_DEFAULT_MODEL: &str = "kimi-for-coding";
+pub const KIMI_FOR_CODING_HIGHSPEED: &str = "kimi-for-coding-highspeed";
+const K3_1_PRO: &str = "k3.1-pro";
+const K3_1_PRO_HIGHSPEED: &str = "k3.1-pro-highspeed";
 
 static ALIAS_TARGETS: once_cell::sync::Lazy<HashMap<&'static str, &'static str>> =
     once_cell::sync::Lazy::new(|| {
@@ -18,12 +21,24 @@ static ALIAS_TARGETS: once_cell::sync::Lazy<HashMap<&'static str, &'static str>>
         m.insert("fable", KIMI_DEFAULT_MODEL);
         m.insert("claude-fable-5", KIMI_DEFAULT_MODEL);
         m.insert("kimi-for-coding", KIMI_DEFAULT_MODEL);
-        m.insert("kimi-k3", "k3");
-        m.insert("k3", "k3");
+        m.insert("kimi-k2.6", KIMI_DEFAULT_MODEL);
+        m.insert("k2.6", KIMI_DEFAULT_MODEL);
+        m.insert(KIMI_FOR_CODING_HIGHSPEED, KIMI_FOR_CODING_HIGHSPEED);
+        m.insert("kimi-k3.1-pro", K3_1_PRO);
+        m.insert(K3_1_PRO, K3_1_PRO);
+        m.insert("kimi-k3.1-pro-highspeed", K3_1_PRO_HIGHSPEED);
+        m.insert(K3_1_PRO_HIGHSPEED, K3_1_PRO_HIGHSPEED);
         m
     });
 
-const ALLOWED_MODELS: &[&str] = &["kimi-for-coding", "k3"];
+/// Kimi Code's upstream model ids. `kimi-for-coding` serves K2.8 Preview and
+/// `kimi-for-coding-highspeed` serves K2.7 Code Highspeed.
+const ALLOWED_MODELS: &[&str] = &[
+    KIMI_DEFAULT_MODEL,
+    KIMI_FOR_CODING_HIGHSPEED,
+    K3_1_PRO,
+    K3_1_PRO_HIGHSPEED,
+];
 
 pub fn resolve_model(model: &str) -> String {
     ALIAS_TARGETS
@@ -33,8 +48,16 @@ pub fn resolve_model(model: &str) -> String {
         .to_string()
 }
 
-pub fn is_k3(model: &str) -> bool {
-    model == "k3"
+/// Whether `model` is a K3-series upstream id. These models take a 1M-token
+/// context, accept `low`/`high`/`max` reasoning effort, and are sent the system
+/// prompt inside the first user message.
+pub fn is_k3_series(model: &str) -> bool {
+    matches!(model, K3_1_PRO | K3_1_PRO_HIGHSPEED)
+}
+
+/// Whether Kimi Code rejects an adjustable reasoning effort for `model`.
+pub fn has_fixed_effort(model: &str) -> bool {
+    model == KIMI_FOR_CODING_HIGHSPEED
 }
 
 pub fn assert_allowed_model(model: &str) -> Result<(), ModelNotAllowedError> {
@@ -92,34 +115,55 @@ mod tests {
     }
 
     #[test]
-    fn resolve_kimi_for_coding() {
-        assert_eq!(resolve_model("kimi-for-coding"), KIMI_DEFAULT_MODEL);
+    fn every_registered_name_resolves_to_its_upstream_id() {
+        let expected = [
+            ("kimi-for-coding", "kimi-for-coding"),
+            ("kimi-k2.6", "kimi-for-coding"),
+            ("k2.6", "kimi-for-coding"),
+            ("kimi-for-coding-highspeed", "kimi-for-coding-highspeed"),
+            ("kimi-k3.1-pro", "k3.1-pro"),
+            ("k3.1-pro", "k3.1-pro"),
+            ("kimi-k3.1-pro-highspeed", "k3.1-pro-highspeed"),
+            ("k3.1-pro-highspeed", "k3.1-pro-highspeed"),
+        ];
+        assert_eq!(
+            crate::registry::KIMI_MODELS.len(),
+            expected.len(),
+            "every advertised Kimi name needs an expected upstream id here"
+        );
+        for (name, upstream) in expected {
+            assert!(
+                crate::registry::KIMI_MODELS.contains(&name),
+                "{name} is not advertised"
+            );
+            assert_eq!(resolve_model(name), upstream, "{name}");
+            assert!(assert_allowed_model(upstream).is_ok(), "{upstream}");
+        }
     }
 
     #[test]
-    fn resolve_kimi_k3_to_k3() {
-        assert_eq!(resolve_model("kimi-k3"), "k3");
+    fn retired_k3_names_are_no_longer_upstream_ids() {
+        // Kimi Code retires k3 and k3-256k on 2026-12-18 at 20:00 UTC+8.
+        for model in ["kimi-k3", "k3", "k3-256k"] {
+            assert_eq!(resolve_model(model), KIMI_DEFAULT_MODEL, "{model}");
+            assert!(assert_allowed_model(model).is_err(), "{model}");
+        }
     }
 
     #[test]
-    fn resolve_k3_to_k3() {
-        assert_eq!(resolve_model("k3"), "k3");
+    fn k3_series_detected() {
+        assert!(is_k3_series("k3.1-pro"));
+        assert!(is_k3_series("k3.1-pro-highspeed"));
+        assert!(!is_k3_series("k3"));
+        assert!(!is_k3_series("kimi-for-coding"));
+        assert!(!is_k3_series("kimi-for-coding-highspeed"));
     }
 
     #[test]
-    fn k3_detected() {
-        assert!(is_k3("k3"));
-        assert!(!is_k3("kimi-for-coding"));
-    }
-
-    #[test]
-    fn assert_allowed_accepts_default() {
-        assert!(assert_allowed_model(KIMI_DEFAULT_MODEL).is_ok());
-    }
-
-    #[test]
-    fn assert_allowed_accepts_k3() {
-        assert!(assert_allowed_model("k3").is_ok());
+    fn only_the_highspeed_coding_model_has_a_fixed_effort() {
+        assert!(has_fixed_effort("kimi-for-coding-highspeed"));
+        assert!(!has_fixed_effort("kimi-for-coding"));
+        assert!(!has_fixed_effort("k3.1-pro-highspeed"));
     }
 
     #[test]

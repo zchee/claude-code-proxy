@@ -41,7 +41,16 @@ const CURSOR_LEGACY_MODELS: &[&str] = &[
     "composer-2.5-fast",
 ];
 
-pub(crate) const KIMI_MODELS: &[&str] = &["kimi-for-coding", "kimi-k2.6", "kimi-k3", "k2.6", "k3"];
+pub(crate) const KIMI_MODELS: &[&str] = &[
+    "kimi-for-coding",
+    "kimi-for-coding-highspeed",
+    "kimi-k2.6",
+    "kimi-k3.1-pro",
+    "kimi-k3.1-pro-highspeed",
+    "k2.6",
+    "k3.1-pro",
+    "k3.1-pro-highspeed",
+];
 pub(crate) const GROK_MODELS: &[&str] = &[
     "grok-composer-2.5-fast",
     "grok-4.5",
@@ -818,6 +827,7 @@ mod tests {
         for (model, owner) in [
             ("gpt-6-sol", "codex"),
             ("kimi-k2.6", "kimi"),
+            ("kimi-k3.1-pro", "kimi"),
             ("grok-4.7", "grok"),
             ("muse-spark-1.3", "muse"),
             ("kimi-k2.7-code", "opencode"),
@@ -924,8 +934,11 @@ mod tests {
             // OpenCode Go serves this name; Ollama Cloud must not take it.
             ("glm-5.3-flash", Some("opencode")),
             ("gemma4:31b", None),
-            ("kimi-k3", Some("kimi")),
+            ("kimi-k3.1-pro", Some("kimi")),
             ("kimi-k2.6", Some("kimi")),
+            // Kimi Code retires it on 2026-12-18, and OpenCode Go serves it
+            // only by prefix.
+            ("kimi-k3", None),
             ("kimi-k2.7-code", Some("opencode")),
         ] {
             assert_eq!(owner(&without, model), expected, "{model}");
@@ -1027,7 +1040,6 @@ mod tests {
             ("grok-4.5", "grok"),
             ("grok-4.6", "grok"),
             ("grok-4.7", "grok"),
-            ("kimi-k3", "kimi"),
         ] {
             assert_eq!(
                 registry.provider_for_model(model, None).unwrap().name(),
