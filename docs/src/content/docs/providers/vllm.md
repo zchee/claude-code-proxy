@@ -127,7 +127,12 @@ report the setting by name.
 ## Errors
 
 - **`(no models: vLLM server is not reachable at ...)`**: nothing listens at
-  the base URL. Start the server or correct `CCP_VLLM_BASE_URL`.
+  the base URL, or nothing accepted the connection within a second (a
+  stopped VM, a firewall, a tailnet peer with no server on the port). Start
+  the server or correct `CCP_VLLM_BASE_URL`. After a failed read the proxy
+  lists no vLLM models and does not ask the server again for 30 seconds, and
+  the message ends with `(not asked again for 30s after a failed read)` in
+  that time; a server that comes back is listed after it.
 - **`(no models: ... requires authentication (HTTP 401) ...)`**: the server
   asks for a key. Set `CCP_VLLM_API_KEY` to the key it was started with.
 - **502 `Could not reach vLLM at ...`**: the server stopped after the proxy

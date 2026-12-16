@@ -210,7 +210,7 @@ The model list is read from the server on every listing. While a server on a loo
 | `CCP_VLLM_API_KEY`, then `VLLM_API_KEY` | `vllm.apiKey` | unset | Key sent as `Authorization: Bearer`. |
 | `CCP_VLLM_ALLOW_HTTP` | `vllm.allowHttp` | off | `1`, `true`, `yes`, or `on` allows plain `http` to a host that is not a loopback address, for a server reached over an encrypted network such as Tailscale. `0`, `false`, `no`, or `off` refuses it; any other value of the variable is an error, so a mistyped "off" does not allow it. In the file the value is a boolean. |
 
-The model list is read from the server's `GET /v1/models` on every listing. `claude-code-proxy models` reads these settings each time it runs; the proxy server reads them at startup. See [vLLM](/providers/vllm/).
+The model list is read from the server's `GET /v1/models` on every listing. A server that takes more than a second to accept the connection counts as unreachable, and after a failed read the proxy lists no vLLM models and does not ask the server again for 30 seconds, so a stopped server does not slow the other providers' listing. `claude-code-proxy models` reads these settings each time it runs; the proxy server reads them at startup. See [vLLM](/providers/vllm/).
 
 ## Ollama Cloud
 
