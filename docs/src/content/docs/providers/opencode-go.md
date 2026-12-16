@@ -6,8 +6,8 @@ description: Configure an OpenCode Go API key, model routing, streaming, tools, 
 OpenCode Go uses the API at `https://opencode.ai/zen/go/v1`. Its catalog spans
 OpenAI-compatible chat completions, Anthropic-compatible messages, and OpenAI
 Responses; the proxy selects the wire protocol for each registered model. Each
-mapping comes from the [official OpenCode Go endpoint table](https://opencode.ai/docs/go/#endpoints)
-or direct protocol verification against the API.
+mapping is the model's `recommended_api` in OpenCode Go's
+[models endpoint](https://opencode.ai/inference/go/v1/models).
 
 ## Account and authentication
 
@@ -29,17 +29,18 @@ registered model has a provider-qualified form. Bare IDs are also accepted when
 they do not belong to another provider:
 
 ```sh
-ANTHROPIC_MODEL=opencode-go/glm-5.2 \
-ANTHROPIC_SMALL_FAST_MODEL=opencode-go/glm-5.2 \
-  claude --model opencode-go/glm-5.2
+ANTHROPIC_MODEL=opencode-go/glm-5.4 \
+ANTHROPIC_SMALL_FAST_MODEL=opencode-go/glm-5.4 \
+  claude --model opencode-go/glm-5.4
 ```
 
-The bare IDs `gpt-6-luna`, `gpt-5.6-luna`, `grok-4.5`, `grok-4.6`, `grok-4.7`,
-`kimi-k3`, and `kimi-k2.6` remain owned by the existing Codex, Grok, or Kimi
-providers. Prefix those IDs with `opencode-go/` to select the OpenCode Go
-version. `claude-haiku-5-5` is likewise only available as
-`opencode-go/claude-haiku-5-5`, so a Claude-style model name never routes to
-OpenCode Go implicitly.
+The bare IDs `gpt-6-luna`, `gpt-5.6-luna`, `grok-4.7`, and `kimi-k3.1-pro`
+remain owned by the existing Codex, Grok, or Kimi providers. Prefix those IDs
+with `opencode-go/` to select the OpenCode Go version. `claude-haiku-5-5`,
+`muse-ember-1.1`, and `kimi-k3` are likewise only available with the prefix,
+so a Claude-style or Muse-style name never routes to OpenCode Go implicitly,
+and a configuration that used `kimi-k3` with Kimi does not move to OpenCode Go
+after Kimi Code retires that model.
 
 ## Tools and streaming
 
@@ -58,7 +59,8 @@ locally and does not send that request to OpenCode Go.
 - `CCP_OPENCODE_API_KEY`, `OPENCODE_API_KEY`, or `opencode.apiKey` supplies the key.
 - `CCP_OPENCODE_BASE_URL` or `opencode.baseUrl` changes the API base URL.
 
-OpenCode Go may expose additional model IDs through `/models`, but the proxy
-registers only models whose wire protocol is documented or has been verified
-against the live API. Unknown IDs are rejected locally. Access or usage-limit
+The proxy registers the text models of `/models`; its decision models
+(`jev-1.14`, `gemini-decision-1`, `gpt-6-luna-decision`), embedding models,
+and `gemini-4-argon` (served on Gemini's own APIs) are not registered.
+Unknown IDs are rejected locally. Access or usage-limit
 errors for registered models are surfaced from OpenCode.

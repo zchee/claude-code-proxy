@@ -575,7 +575,7 @@ mod tests {
         let client = OpenCodeClient::new("https://example.com/v1".into(), None).unwrap();
         let provider = OpenCodeProvider::with_client(client);
         let body: MessagesRequest = serde_json::from_value(json!({
-            "model": "glm-5.2",
+            "model": "glm-5.3",
             "messages": [{"role": "user", "content": "hello"}]
         }))
         .unwrap();
@@ -598,7 +598,7 @@ mod tests {
         let provider = OpenCodeProvider::with_client(
             OpenCodeClient::new("https://example.com/v1".into(), None).unwrap(),
         );
-        for model in ["glm-5.2", "minimax-m3", "opencode-go/gpt-5.6-luna"] {
+        for model in ["glm-5.3", "minimax-m3", "opencode-go/gpt-5.6-luna"] {
             let body: MessagesRequest = serde_json::from_value(json!({
                 "model": model,
                 "messages": [{"role": "user", "content": "hello world"}]
@@ -629,7 +629,7 @@ mod tests {
                 Some("Bearer test-key")
             );
         }
-        if body["model"] == "qwen3.7-max" {
+        if body["model"] == "qwen3.8-max" {
             return (
                 StatusCode::TOO_MANY_REQUESTS,
                 [(http::header::RETRY_AFTER, "17")],
@@ -760,7 +760,7 @@ mod tests {
                 .unwrap(),
         );
         let body: MessagesRequest = serde_json::from_value(json!({
-            "model": "glm-5.2",
+            "model": "glm-5.3",
             "messages": [{"role": "user", "content": "hello"}]
         }))
         .unwrap();
@@ -785,7 +785,7 @@ mod tests {
     async fn buffered_messages_cover_all_three_upstream_protocols() {
         let (provider, server) = mock_provider().await;
         for (model, expected) in [
-            ("glm-5.2", "hello from chat"),
+            ("glm-5.3", "hello from chat"),
             ("opencode-go/minimax-m3", "hello from messages"),
             ("opencode-go/gpt-5.6-luna", "hello from responses"),
         ] {
@@ -883,7 +883,7 @@ mod tests {
     async fn streaming_contract_covers_all_three_upstream_protocols() {
         let (provider, server) = mock_provider().await;
         for model in [
-            "glm-5.2",
+            "glm-5.3",
             "opencode-go/minimax-m3",
             "opencode-go/gpt-5.6-luna",
         ] {
@@ -913,7 +913,7 @@ mod tests {
     async fn rate_limit_and_retry_after_are_preserved() {
         let (provider, server) = mock_provider().await;
         let body: MessagesRequest = serde_json::from_value(json!({
-            "model": "qwen3.7-max",
+            "model": "qwen3.8-max",
             "messages": [{"role":"user","content":"hello"}]
         }))
         .unwrap();

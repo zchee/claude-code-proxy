@@ -48,7 +48,7 @@ If you export `OLLAMA_API_KEY` for other tools, the proxy finds it too and uses 
 
 Every Ollama Cloud model is named `ollama/<name>`, where `<name>` is the name Ollama uses, including any tag: `ollama/glm-5.3-flash`, `ollama/gemma4:31b`. The `ollama/` prefix is what selects this provider. The proxy removes the prefix and a trailing `[1m]` and sends the rest as the upstream model. A request for `ollama/` with nothing after it is answered with HTTP 400 `invalid_request_error`, whether or not a key is set.
 
-The prefix is required because several Ollama Cloud names are also names of other providers in this proxy: `glm-5.3-flash` and `kimi-k2.7-code` are OpenCode Go models, and `kimi-k3.1-pro` is a Kimi model. A name without the prefix keeps its existing provider, so `glm-5.3-flash` on its own goes to OpenCode Go, not to Ollama Cloud. Every name that starts with `ollama/` routes to Ollama Cloud, listed or not; a name Ollama does not serve comes back as Ollama's 404.
+The prefix is required because several Ollama Cloud names are also names of other providers in this proxy: `glm-5.3-flash` is an OpenCode Go model, and `kimi-k3.1-pro` is a Kimi model. A name without the prefix keeps its existing provider, so `glm-5.3-flash` on its own goes to OpenCode Go, not to Ollama Cloud. Every name that starts with `ollama/` routes to Ollama Cloud, listed or not; a name Ollama does not serve comes back as Ollama's 404.
 
 ```sh
 claude-code-proxy models
