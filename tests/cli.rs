@@ -1182,7 +1182,7 @@ fn models_lists_vertex_after_opencode_with_its_served_models()
         .iter()
         .filter(|model| !model.starts_with("vertex/endpoint/"))
         .count();
-    assert_eq!(registered, 69, "{vertex}");
+    assert_eq!(registered, 73, "{vertex}");
     for model in [
         "gemini-4-argon",
         "gemini-4-carbon",
@@ -1206,7 +1206,6 @@ fn models_lists_vertex_after_opencode_with_its_served_models()
     }
     for model in [
         "vertex/anthropic/claude-opus-5-5",
-        "vertex/anthropic/claude-opus-4-5@20251101",
         "vertex/anthropic/claude-haiku-4-5@20251001",
     ] {
         assert!(models.contains(&model), "missing {model}: {vertex}");
@@ -1237,7 +1236,7 @@ fn models_lists_the_managed_open_models_under_vertex_with_their_publishers()
         .split(',')
         .map(str::trim)
         .collect();
-    // The six models of Google's open-model catalog, each under its
+    // The seven models of Google's open-model catalog, each under its
     // Model Garden publisher.
     let open_models = [
         "vertex/openai/gpt-oss-120b-maas",
@@ -1246,6 +1245,7 @@ fn models_lists_the_managed_open_models_under_vertex_with_their_publishers()
         "vertex/meta/llama-4-maverick-17b-128e-instruct-maas",
         "vertex/meta/llama-4-scout-17b-16e-instruct-maas",
         "vertex/deepseek-ai/deepseek-v4.1-flash-maas",
+        "vertex/deepseek-ai/deepseek-v4.1-flash-1017-maas",
     ];
     for model in open_models {
         assert!(models.contains(&model), "missing {model}: {vertex}");
@@ -1635,7 +1635,6 @@ fn models_lists_every_vertex_name_of_every_served_family() -> Result<(), Box<dyn
         "anthropic/claude-haiku-5-5",
         "anthropic/claude-opus-4-6",
         "anthropic/claude-sonnet-4-6",
-        "anthropic/claude-opus-4-5@20251101",
         "anthropic/claude-haiku-4-5@20251001",
         "xai/grok-4.7",
         "xai/grok-4.6",
@@ -1644,7 +1643,11 @@ fn models_lists_every_vertex_name_of_every_served_family() -> Result<(), Box<dyn
         "xai/grok-4.3",
         "meta/muse-spark-1.3",
         "meta/muse-wonder-1.0",
+        "meta/muse-ember-1.1",
         "meta/muse-ember-1.0",
+        "openai/gpt-6.3-astra",
+        "openai/gpt-6.2-astra",
+        "openai/gpt-6.2-sol",
         "openai/gpt-6-astra",
         "openai/gpt-6.1-sol",
         "openai/gpt-6.1-terra",
@@ -1653,11 +1656,21 @@ fn models_lists_every_vertex_name_of_every_served_family() -> Result<(), Box<dyn
         "mistralai/mistral-small-2503",
         "mistralai/codestral-2",
     ];
+    let open_models = [
+        "openai/gpt-oss-120b-maas",
+        "zai-org/glm-5.2-maas",
+        "google/gemma-4-26b-a4b-it-maas",
+        "meta/llama-4-maverick-17b-128e-instruct-maas",
+        "meta/llama-4-scout-17b-16e-instruct-maas",
+        "deepseek-ai/deepseek-v4.1-flash-maas",
+        "deepseek-ai/deepseek-v4.1-flash-1017-maas",
+    ];
     let mut expected: Vec<String> = gemini.iter().map(|model| (*model).to_string()).collect();
     expected.extend(gemini.iter().map(|model| format!("vertex/{model}")));
     expected.extend(partners.iter().map(|model| format!("vertex/{model}")));
+    expected.extend(open_models.iter().map(|model| format!("vertex/{model}")));
     expected.sort_unstable();
-    assert_eq!(expected.len(), 63);
+    assert_eq!(expected.len(), 73);
     assert_eq!(listed, expected, "{vertex}");
     Ok(())
 }
@@ -2166,7 +2179,7 @@ fn models_lists_the_configured_vertex_endpoints_synthetic() -> Result<(), Box<dy
     assert!(names.contains(&"vertex/endpoint/my-llm"), "{line}");
     // An entry whose settings are invalid is not listed.
     assert!(!line.contains("in-global"), "{line}");
-    assert_eq!(names.len(), 70, "{line}");
+    assert_eq!(names.len(), 74, "{line}");
 
     let empty = TempDir::new()?;
     let line = vertex_line(empty.path())?;
