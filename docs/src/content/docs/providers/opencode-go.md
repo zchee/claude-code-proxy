@@ -34,13 +34,13 @@ ANTHROPIC_SMALL_FAST_MODEL=opencode-go/glm-5.4 \
   claude --model opencode-go/glm-5.4
 ```
 
-The bare IDs `gpt-6-luna`, `gpt-5.6-luna`, `grok-4.7`, and `kimi-k3.1-pro`
-remain owned by the existing Codex, Grok, or Kimi providers. Prefix those IDs
-with `opencode-go/` to select the OpenCode Go version. `claude-haiku-5-5`,
-`muse-ember-1.1`, and `kimi-k3` are likewise only available with the prefix,
-so a Claude-style or Muse-style name never routes to OpenCode Go implicitly,
-and a configuration that used `kimi-k3` with Kimi does not move to OpenCode Go
-after Kimi Code retires that model.
+The bare IDs `gpt-6-luna`, `gpt-5.6-luna`, `grok-4.7`, `kimi-k3.1-pro`, and
+`muse-ember-1.1` remain owned by the existing Codex, Grok, Kimi, or Muse
+providers. Prefix those IDs with `opencode-go/` to select the OpenCode Go
+version. `claude-haiku-5-5` and `kimi-k3` are likewise only available with the
+prefix, so a Claude-style name never routes to OpenCode Go implicitly, and a
+configuration that used `kimi-k3` with Kimi does not move to OpenCode Go after
+Kimi Code retires that model.
 
 ## Tools and streaming
 

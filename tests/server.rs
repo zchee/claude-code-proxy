@@ -1836,11 +1836,12 @@ mod muse {
     use claude_code_proxy::providers::muse::client::{MuseResponsesClient, client_builder};
     use std::sync::atomic::{AtomicUsize, Ordering};
 
-    const MODELS: [&str; 5] = [
+    const MODELS: [&str; 6] = [
         "muse-spark-1.3",
         "muse-spark-1.2",
         "muse-wonder-1.0",
         "muse-wonder-full-1.0",
+        "muse-ember-1.1",
         "muse-ember-1.0",
     ];
 
@@ -2424,7 +2425,7 @@ mod muse {
     }
 
     #[tokio::test]
-    async fn models_endpoint_lists_exactly_the_five_muse_models() {
+    async fn models_endpoint_lists_exactly_the_muse_models() {
         let upstream = spawn_upstream(None).await;
         let (status, value) =
             get_models(app(upstream.registry.clone()), "/v1/models?limit=1000").await;
@@ -2435,7 +2436,7 @@ mod muse {
         expected.sort_unstable();
         assert_eq!(ids, expected);
 
-        // In the full catalog the five are listed, the hidden image model is
+        // In the full catalog the Muse models are listed, the hidden image model is
         // not, and the only contributor ids are the two OpenCode Go serves.
         let registry = Arc::new(Registry::with_default_alias());
         let (status, value) = get_models(app(registry.clone()), "/v1/models?limit=1000").await;

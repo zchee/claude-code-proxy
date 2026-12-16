@@ -360,7 +360,7 @@ fn models_lists_muse_after_grok_with_its_five_models() -> Result<(), Box<dyn std
     let muse = out.lines().find(|line| line.starts_with("muse:")).unwrap();
     assert_eq!(
         muse,
-        "muse: muse-ember-1.0, muse-spark-1.2, muse-spark-1.3, muse-wonder-1.0, muse-wonder-full-1.0"
+        "muse: muse-ember-1.0, muse-ember-1.1, muse-spark-1.2, muse-spark-1.3, muse-wonder-1.0, muse-wonder-full-1.0"
     );
     Ok(())
 }

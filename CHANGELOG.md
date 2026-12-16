@@ -5,6 +5,10 @@ description: Release notes for claude-code-proxy.
 
 ## Unreleased
 
+- Muse users can select Muse Ember 1.1 as `muse-ember-1.1`, which Meta
+  recommends over `muse-ember-1.0` for new work. The bare name goes to Muse;
+  OpenCode Go's model of that name stays `opencode-go/muse-ember-1.1`.
+
 - Kimi users can select K3.1 Pro as `kimi-k3.1-pro` (or `k3.1-pro`), its
   Highspeed variant as `kimi-k3.1-pro-highspeed`, and K2.7 Code Highspeed as
   `kimi-for-coding-highspeed`. `kimi-k3` and `k3` are no longer accepted,
