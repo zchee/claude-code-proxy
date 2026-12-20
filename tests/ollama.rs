@@ -245,7 +245,7 @@ async fn turned_off_it_has_no_models_line_and_its_names_are_unknown() {
 
     let models = run(off(), &["models"]).await;
     assert_eq!(models.code, Some(0), "{}", models.text());
-    assert!(models.line("antigravity").is_some(), "{}", models.stdout);
+    assert!(models.line("vertex").is_some(), "{}", models.stdout);
     assert!(models.line("cursor").is_some(), "{}", models.stdout);
     assert_eq!(models.line("ollama"), None, "{}", models.stdout);
     for action in ["status", "login"] {

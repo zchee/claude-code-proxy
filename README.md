@@ -1,8 +1,8 @@
 # claude-code-proxy
 
 Claude Code, powered by **OpenAI Codex**, **Kimi**, **Grok**, **Muse**,
-**OpenCode Go**, **Vertex AI**, **Gemini API**, the **Google AI Ultra plan**,
-**Ollama Cloud**, **OrcaRouter**, **Cursor Agent**, **LM Studio**, **vLLM**, or a local **GGUF**
+**OpenCode Go**, **Vertex AI**, **Gemini API**, **Ollama Cloud**,
+**OrcaRouter**, **Cursor Agent**, **LM Studio**, **vLLM**, or a local **GGUF**
 model.
 
 Docs: <https://claude-code-proxy.raine.dev>
@@ -105,7 +105,6 @@ The opt-in Images API returns base64 image data and consumes the signed-in accou
 | OpenCode Go  | OpenCode Go subscription       | Non-conflicting IDs and `opencode-go/<model-id>` |
 | Vertex AI    | Google Cloud project           | Registered `gemini-*` models, `vertex/<model-id>`, `vertex/<publisher>/<model-id>` |
 | [Gemini API](https://claude-code-proxy.raine.dev/providers/gemini/) | Gemini API key | `gemini/<model-id>` |
-| Google AI Ultra plan | Google AI Ultra subscription | `antigravity/<model-id>` |
 | [Ollama Cloud](https://claude-code-proxy.raine.dev/providers/ollama/) | Ollama API key | `ollama/<model name>`, listed live from Ollama Cloud |
 | [OrcaRouter](https://claude-code-proxy.raine.dev/providers/orcarouter/) | OrcaRouter API key or OAuth login | `orcarouter/<model>` and built-in routers (`orcarouter/auto`, `orcarouter/fusion`, etc.) |
 | Cursor Agent | Cursor account                 | Cursor aliases and `cursor:<model-id>` prefixes |

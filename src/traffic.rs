@@ -7,7 +7,6 @@ use std::sync::{Mutex, MutexGuard};
 use crate::config::AliasProvider;
 use crate::logging::REDACT_KEYS;
 use crate::paths;
-use crate::providers::antigravity::translate::thought_signature::is_antigravity_thought_signature;
 use crate::providers::codex::translate::reasoning_signature::is_proxy_reasoning_signature;
 use crate::providers::muse::sanitize::{redact_secrets, sanitize_error_value};
 use crate::providers::muse::translate::reasoning_signature::is_muse_reasoning_signature;
@@ -26,11 +25,25 @@ pub const MAX_STREAM_CAPTURE_EVENTS: usize = 1_024;
 pub const MAX_STREAM_CAPTURE_FRAME_BYTES: usize = 64 * 1024;
 
 /// The Gemini API provider uses `ccp:gemini:` today. Earlier builds of it and of
-/// Antigravity used `ccp:google-ai:`; `ccp:google-ai-plan:` is historical only.
-/// Captures redact even malformed signatures because client histories can retain
-/// them. The final colon excludes lookalikes such as `ccp:geminiish:`.
+/// the removed Google AI Ultra plan provider used `ccp:google-ai:`;
+/// `ccp:google-ai-plan:` is historical only. Captures redact even malformed
+/// signatures because client histories can retain them. The final colon
+/// excludes lookalikes such as `ccp:geminiish:`.
 const GEMINI_CAPTURE_SIGNATURE_PREFIXES: [&str; 3] =
     ["ccp:gemini:", "ccp:google-ai:", "ccp:google-ai-plan:"];
+
+/// Envelope prefix of the removed Google AI Ultra plan provider. That provider
+/// is gone, but Claude Code sessions recorded while it existed still carry its
+/// envelopes in their history and send them back, so captures keep redacting
+/// them. Only the one version it ever issued is matched, as it was while the
+/// provider existed; lookalikes such as `ccp:antigravityish:` are kept.
+const ANTIGRAVITY_CAPTURE_SIGNATURE_PREFIX: &str = "ccp:antigravity:v1:";
+
+/// Whether `value` is a thought-signature envelope of the removed Google AI
+/// Ultra plan provider.
+fn is_antigravity_thought_signature(value: &str) -> bool {
+    value.starts_with(ANTIGRAVITY_CAPTURE_SIGNATURE_PREFIX)
+}
 
 #[derive(Debug)]
 pub struct TrafficCaptureOptions {
@@ -407,9 +420,10 @@ fn redact_traffic_with_depth(value: &Value, depth: u16) -> Value {
                     })
                 {
                     // Codex and Muse carry opaque conversation handles in
-                    // Anthropic thinking signatures. Vertex and Antigravity
-                    // carry Gemini signatures, and the Gemini API provider
-                    // carries whole thought steps. Redact its thought
+                    // Anthropic thinking signatures. Vertex carries Gemini
+                    // signatures, as did the removed Google AI Ultra plan
+                    // provider, and the Gemini API provider carries whole
+                    // thought steps. Redact its thought
                     // envelopes from both current and historical builds without
                     // attempting to decode them. Foreign signatures (such as
                     // real Anthropic signatures) are preserved.

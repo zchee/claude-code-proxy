@@ -3,7 +3,7 @@ title: Gemini API
 description: Run Claude Code with a Gemini API key through Google's Interactions API.
 ---
 
-Use a Gemini API key from Google AI Studio to run Claude Code through the Interactions API. [Google associates each key with a Google Cloud project](https://aistudio.google.com/docs/api-key) and bills paid usage to that project. This proxy route is separate from [Vertex AI](/providers/vertex/), which uses a Google Cloud project and Application Default Credentials, and the [Google AI Ultra plan](/providers/antigravity/), which uses browser sign-in and the subscription's quota.
+Use a Gemini API key from Google AI Studio to run Claude Code through the Interactions API. [Google associates each key with a Google Cloud project](https://aistudio.google.com/docs/api-key) and bills paid usage to that project. This proxy route is separate from [Vertex AI](/providers/vertex/), which uses a Google Cloud project and Application Default Credentials.
 
 ## Set up the API key
 
@@ -49,7 +49,7 @@ ANTHROPIC_AUTH_TOKEN=unused \
 
 The default base URL is `https://generativelanguage.googleapis.com`. Set `gemini.baseUrl` or `CCP_GEMINI_BASE_URL` to override it. The proxy appends the API version and `interactions` to the base URL, preserving any path prefix. Set `gemini.apiVersion` or `CCP_GEMINI_API_VERSION` to `v1beta` (default) or `v1`. [Google describes](https://aistudio.google.com/api-reference/api-versions) `v1` as stable and `v1beta` as offering early features that may change. Set the version to `v1` to use the stable endpoint.
 
-The URL must have a host and use HTTPS, or use plain HTTP with `localhost` (including `localhost.`) or a loopback IP address. User names, passwords, queries and fragments are rejected. The hosts `cloudcode-pa.googleapis.com` and `daily-cloudcode-pa.googleapis.com` are rejected even with trailing dots.
+The URL must have a host and use HTTPS, or use plain HTTP with `localhost` (including `localhost.`) or a loopback IP address. User names, passwords, queries and fragments are rejected. The Cloud Code PA hosts `cloudcode-pa.googleapis.com` and `daily-cloudcode-pa.googleapis.com` are rejected even with trailing dots, because they do not serve the Gemini API.
 
 :::caution
 The base URL is not an allowlist. Every upstream request sends your API key to the configured host. Only override the endpoint with one you trust to receive the key.
@@ -59,11 +59,11 @@ The base URL is not an allowlist. Every upstream request sends your API key to t
 
 Builds made before this provider was named `gemini` called it `google-ai`. Nothing under that name is read any more:
 
-- `googleAi.*` settings in `config.json` and `CCP_GOOGLE_AI_*` variables are ignored. Gemini API settings go under `gemini.*` and `CCP_GEMINI_*`. The settings the Google AI Ultra plan provider had when it was named `google-ai` (`clientId`, `clientSecret`, `userAgent` and a Cloud Code PA `baseUrl`) go under `antigravity.*` and `CCP_ANTIGRAVITY_*`.
+- `googleAi.*` settings in `config.json` and `CCP_GOOGLE_AI_*` variables are ignored. Gemini API settings go under `gemini.*` and `CCP_GEMINI_*`.
 - `google-ai/<model-id>` is not a model name. Use `gemini/<model-id>`.
 - A thinking block signed by such a build (a `ccp:google-ai:` signature) is dropped when its conversation is sent again, like a signature from another provider. Traffic captures still redact it.
 
-The proxy never reads or writes `<config dir>/google-ai/`, the sign-in directory of the Google AI Ultra plan provider when that provider was named `google-ai`. Sign in again with the [Google AI Ultra plan provider](/providers/antigravity/#signing-in-again) rather than moving the old credential.
+The proxy never reads or writes `<config dir>/google-ai/`, the sign-in directory of a Google AI Ultra plan provider that earlier builds had. You can delete it.
 
 ## Models and thinking
 

@@ -178,7 +178,6 @@ fn foreign_signatures_are_not_decoded_or_subject_to_the_cap() {
         "ccp:gemini:v1:model:opaque",
         "ccp:google-ai:v2:model:opaque",
         "ccp:google-ai-plan:v1:model:opaque",
-        "ccp:antigravity:v1:model:opaque",
         "ccp:vertex:v1:model:opaque",
         "ccp:codex:v1:model:opaque",
         "ccp:unknown:v2:opaque",

@@ -72,7 +72,6 @@ claude-code-proxy <provider> auth <action>
 | `muse` | Device code | Device code | User, subscription, tier, usage windows, login age | Delete proxy credential only |
 | `vertex` | Prints the gcloud command | Prints the gcloud command | Credential source and type, project, location, endpoint, location overrides, quota project, whether a token was obtained | Prints the gcloud command; deletes nothing |
 | `gemini` | Prints API key setup; exits 2 | Same instructions; exits 2 | If settings resolve: key configured and source (if set), base URL, API version. Invalid settings print only the validation message. Exits 2 if no key or invalid settings. | Prints API key setup; deletes nothing; exits 1 |
-| `antigravity` | Browser sign-in with a loopback redirect, or a pasted final URL | Same browser sign-in | Storage, OAuth client (built-in or configured), access-token expiry | Delete proxy credential |
 | `ollama` | Prints API key setup; exits 2 | Same instructions; exits 2 | If settings resolve: key configured and source (if set), base URL; never the key. Invalid settings print only the validation message. Exits 2 if no key, invalid settings, or the provider is turned off. | Prints how to stop using the key; deletes nothing; exits 1 |
 | `orcarouter` | Browser PKCE (`api` scope) | Device code | Auth source, optional user ID, base URL, OAuth host | Delete proxy credential |
 | `cursor` | Browser polling flow | Unsupported | Source, claims, expiry | Delete proxy credential |
@@ -86,7 +85,7 @@ claude-code-proxy kimi auth status
 claude-code-proxy cursor auth logout
 ```
 
-A missing credential normally makes `auth status` exit with status 1; Gemini API and Ollama Cloud exit with status 2. For Muse, a stored login that Meta no longer accepts also exits with status 1 and prints the `claude-code-proxy muse auth login` hint. For the Google AI Ultra plan, a sign-in issued to another OAuth client than the one in use, or an invalid `antigravity` setting, exits with status 2. For Vertex AI, a missing or invalid project, location, base URL, or location override setting exits with status 2, even when credentials are also missing. Other `auth status` failures and failed `auth login` or `auth device` commands exit with status 2. Successful commands exit with status 0.
+A missing credential normally makes `auth status` exit with status 1; Gemini API and Ollama Cloud exit with status 2. For Muse, a stored login that Meta no longer accepts also exits with status 1 and prints the `claude-code-proxy muse auth login` hint. For Vertex AI, a missing or invalid project, location, base URL, or location override setting exits with status 2, even when credentials are also missing. Other `auth status` failures and failed `auth login` or `auth device` commands exit with status 2. Successful commands exit with status 0.
 
 For providers that store a local credential, logout removes the proxy's copy. It does not call the provider to revoke a refresh token. `muse auth logout` also leaves the Muse CLI's login and the API key it shares with the proxy untouched. `muse auth status` contacts Meta's key service to report the current subscription and usage.
 

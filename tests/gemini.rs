@@ -323,11 +323,11 @@ async fn rejects_each_unsafe_base_url_before_sending_any_request() {
         ("http://example.invalid", "baseUrl"),
         (
             "https://cloudcode-pa.googleapis.com",
-            "antigravity provider",
+            "not a Gemini API endpoint",
         ),
         (
             "https://daily-cloudcode-pa.googleapis.com",
-            "antigravity provider",
+            "not a Gemini API endpoint",
         ),
     ] {
         let provider =

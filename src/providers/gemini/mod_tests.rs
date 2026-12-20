@@ -279,13 +279,13 @@ async fn requests_report_the_invalid_setting_before_authentication() {
             HashMap::new(),
             json!({"baseUrl": "https://cloudcode-pa.googleapis.com"}),
             "gemini.baseUrl",
-            "antigravity provider",
+            "not a Gemini API endpoint",
         ),
         (
             HashMap::new(),
             json!({"baseUrl": "https://daily-cloudcode-pa.googleapis.com"}),
             "gemini.baseUrl",
-            "antigravity provider",
+            "not a Gemini API endpoint",
         ),
         (
             HashMap::new(),

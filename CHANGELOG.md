@@ -5,6 +5,18 @@ description: Release notes for claude-code-proxy.
 
 ## Unreleased
 
+- The Google AI Ultra plan provider is removed: the `antigravity/...` models
+  and the `claude-code-proxy antigravity ...` commands are gone, and an
+  `antigravity/` model name no longer routes to any provider. Google's
+  Antigravity terms do not allow third-party clients to use its OAuth
+  sign-in, so the proxy no longer offers it. Gemini models stay reachable
+  through the Gemini API (`gemini/`) and Vertex AI providers. The
+  `antigravity` key in `config.json` and the `CCP_ANTIGRAVITY_*` variables
+  are ignored. The proxy does not delete an existing sign-in under
+  `<configuration-root>/antigravity/` (`auth.json` and the `logged-out`
+  marker); you can delete that directory. See
+  [Choosing a provider](https://claude-code-proxy.raine.dev/providers/choosing-a-provider/).
+
 - OpenCode Go users can select `glm-5.3-fast` and
   `opencode-go/kimi-k3.1-pro-fast`, which OpenCode Go added on 2026-12-20.
   The Kimi model is reachable only with the prefix, so a bare Kimi name

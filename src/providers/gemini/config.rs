@@ -422,7 +422,7 @@ fn validate_api_base_url(value: &str) -> Result<Url, &'static str> {
         )
     {
         return Err(
-            "Cloud Code PA belongs to the antigravity provider; use antigravity.baseUrl or CCP_ANTIGRAVITY_BASE_URL for that provider",
+            "Cloud Code PA is not a Gemini API endpoint; use the Gemini API or a relay that speaks it",
         );
     }
     crate::config::validate_credential_url(&url)?;

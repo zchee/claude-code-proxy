@@ -100,10 +100,6 @@ impl Registry {
             "gemini".into(),
             crate::providers::gemini::models::advertised_models(),
         );
-        models.insert(
-            "antigravity".into(),
-            crate::providers::antigravity::models::advertised_models(),
-        );
         // The deployed endpoints of config.json are read once, here: a
         // listing needs their names before any request is sent.
         models.insert(
@@ -124,9 +120,6 @@ impl Registry {
                 "opencode" => Arc::new(crate::providers::opencode::OpenCodeProvider::new()),
                 "vertex" => Arc::new(crate::providers::vertex::VertexProvider::new()),
                 "gemini" => Arc::new(crate::providers::gemini::GeminiProvider::new()),
-                "antigravity" => {
-                    Arc::new(crate::providers::antigravity::AntigravityProvider::new())
-                }
                 _ => Arc::new(PlaceholderProvider::new(name, entries.clone())),
             };
             handlers.insert(name.clone(), handler);
@@ -280,11 +273,6 @@ impl Registry {
         }
         if normalized.starts_with(crate::providers::gemini::models::MODEL_PREFIX) {
             return self.handlers.get("gemini").cloned();
-        }
-        // Any `antigravity/` name, listed or not: Google answers for a
-        // model outside the list, and the provider explains that answer.
-        if normalized.starts_with(crate::providers::antigravity::models::MODEL_PREFIX) {
-            return self.handlers.get("antigravity").cloned();
         }
         // Any `lmstudio/` name: LM Studio loads a downloaded model on its
         // first request and answers for one it does not have.
@@ -688,44 +676,6 @@ mod tests {
     }
 
     #[test]
-    fn antigravity_names_route_to_antigravity_listed_or_not() {
-        let registry = Registry::new(AliasProvider::Codex);
-        let advertised = registry.supported_models_for("antigravity");
-        assert_eq!(
-            advertised,
-            [
-                "antigravity/gemini-4-carbon",
-                "antigravity/gemini-4-hydrogen",
-                "antigravity/gemini-4-neon",
-                "antigravity/gemini-pro-orchestrator-carbon",
-                "antigravity/gemini-pro-orchestrator-neon",
-            ],
-            "listed sorted"
-        );
-        for model in advertised.iter().map(String::as_str).chain([
-            "antigravity/gemini-4-neon[1m]",
-            // Not listed: the prefix still routes, and Google's answer for a
-            // model outside the plan is explained by the provider.
-            "antigravity/gemini-9-unreleased",
-            "antigravity/",
-        ]) {
-            assert_eq!(
-                registry.provider_for_model(model, None).unwrap().name(),
-                "antigravity",
-                "{model}"
-            );
-        }
-        // The bare Gemini IDs stay with Vertex AI.
-        for model in ["gemini-4-hydrogen", "gemini-3.5-flash-lite"] {
-            assert_eq!(
-                registry.provider_for_model(model, None).unwrap().name(),
-                "vertex",
-                "{model}"
-            );
-        }
-    }
-
-    #[test]
     fn gemini_routes_listed_and_unlisted_models_without_stealing_bare_gemini_ids() {
         let registry = Registry::new(AliasProvider::Codex);
 
@@ -735,7 +685,6 @@ mod tests {
             ("gemini/gemini-9-unlisted", "gemini"),
             ("gemini-4-neon", "vertex"),
             ("vertex/gemini-4-neon", "vertex"),
-            ("antigravity/gemini-4-neon", "antigravity"),
         ] {
             assert_eq!(
                 registry.provider_for_model(model, None).unwrap().name(),

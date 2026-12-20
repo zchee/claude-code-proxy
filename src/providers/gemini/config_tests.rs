@@ -273,7 +273,7 @@ fn rejects_invalid_settings_without_echoing_input() {
 }
 
 #[test]
-fn fields_only_the_antigravity_provider_uses_are_ignored() {
+fn fields_the_gemini_provider_does_not_read_are_ignored() {
     let file = json!({"clientId": null, "clientSecret": false, "userAgent": {}});
 
     let settings = resolve_gemini_config(&HashMap::new(), Some(&file)).unwrap();
@@ -304,11 +304,11 @@ fn rejects_unsafe_or_cloud_code_pa_base_urls_and_accepts_loopback_http() {
         ),
         (
             "https://cloudcode-pa.googleapis.com",
-            "antigravity provider",
+            "not a Gemini API endpoint",
         ),
         (
             "https://DAILY-CLOUDCODE-PA.GOOGLEAPIS.COM.",
-            "antigravity provider",
+            "not a Gemini API endpoint",
         ),
     ] {
         let error = resolve_gemini_config(&env(&[("CCP_GEMINI_BASE_URL", url)]), None)

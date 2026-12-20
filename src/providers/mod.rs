@@ -1,5 +1,4 @@
 pub(crate) mod anthropic_passthrough;
-pub mod antigravity;
 pub mod codex;
 pub mod cursor;
 pub mod gemini;

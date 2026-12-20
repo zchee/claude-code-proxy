@@ -28,9 +28,7 @@ On macOS, Codex and Cursor use Keychain services:
 - `claude-code-proxy.codex`
 - `claude-code-proxy.cursor`
 
-Kimi, Grok, Muse, and the Google AI Ultra plan use `<configuration-root>/<provider>/auth.json` on every platform. The Muse file holds the Meta login token, the display name, the subscription state, and the tier name; the API key and e-mail address are not written to disk. Codex and Cursor use the same file layout on Linux and Windows. File-backed credentials are written with restrictive permissions where supported.
-
-The Google AI Ultra plan stores access and refresh tokens, access-token expiry, the OAuth client ID, and, once discovered and saved, the Cloud AI Companion project ID in `<configuration-root>/antigravity/auth.json`. When saving the project ID fails, the storage error is logged and the ID is kept in memory only; a save skipped because the credential changed logs nothing. It does not store the OAuth client secret. With no proxy sign-in, the provider can read an existing Antigravity CLI sign-in from `~/.gemini/jetski-standalone-oauth-token` or, on macOS, from Keychain; a token refresh or a project ID save then writes a copy of that sign-in to the proxy's `auth.json`, which is used from then on instead of the native one. Setting `CCP_CONFIG_DIR` disables both native lookups. Proxy logout writes `<configuration-root>/antigravity/logged-out` to suppress native fallback; proxy login tries to remove the marker and still succeeds when it cannot, in which case native fallback stays off. Neither command modifies Antigravity's files or Keychain entry. See [Signing in again](/providers/antigravity/#signing-in-again) for older proxy credentials.
+Kimi, Grok, and Muse use `<configuration-root>/<provider>/auth.json` on every platform. The Muse file holds the Meta login token, the display name, the subscription state, and the tier name; the API key and e-mail address are not written to disk. Codex and Cursor use the same file layout on Linux and Windows. File-backed credentials are written with restrictive permissions where supported.
 
 When `CCP_CONFIG_DIR` is set, file-backed provider credentials use
 `<CCP_CONFIG_DIR>/<provider>/auth.json`, including Codex and Cursor on macOS.
@@ -43,7 +41,7 @@ OpenCode Go reads its API key from
 
 OrcaRouter reads `CCP_ORCAROUTER_API_KEY`, `ORCAROUTER_API_KEY`, or `orcarouter.apiKey` in `config.json`, and falls back to `<configuration-root>/orcarouter/auth.json` when signed in with `claude-code-proxy orcarouter auth login` or `device` (holding the minted key, optional `user_id`, `scope`, `obtained_at_ms`, and `oauth_host`).
 
-Gemini API creates no credential store: it reads `CCP_GEMINI_API_KEY`, `GEMINI_API_KEY`, or `gemini.apiKey` in `config.json`, and never reads or writes `<configuration-root>/google-ai/`, the old Google AI Ultra plan sign-in directory.
+Gemini API creates no credential store: it reads `CCP_GEMINI_API_KEY`, `GEMINI_API_KEY`, or `gemini.apiKey` in `config.json`, and never reads or writes `<configuration-root>/google-ai/`, the sign-in directory of a Google AI Ultra plan provider that earlier builds had.
 
 Vertex AI does not store credentials either. The Google library reads Application
 Default Credentials from `GOOGLE_APPLICATION_CREDENTIALS`, from
@@ -52,7 +50,7 @@ Default Credentials from `GOOGLE_APPLICATION_CREDENTIALS`, from
 the metadata server, and keeps the access token in memory only. It does not
 follow `CLOUDSDK_CONFIG`.
 
-Proxy-owned credentials are separate from native provider credentials. See the exceptions above for Antigravity's native credential fallback and Vertex AI's use of Application Default Credentials.
+Proxy-owned credentials are separate from native provider credentials. See the exception above for Vertex AI's use of Application Default Credentials.
 
 ## Kimi device ID
 

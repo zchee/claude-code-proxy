@@ -752,7 +752,6 @@ fn foreign_signatures_and_redacted_blocks_are_dropped_without_decoding() {
         "ccp:gemini:v1:",
         "ccp:google-ai:v1:",
         "ccp:google-ai:v2:",
-        "ccp:antigravity:v1:",
         "ccp:vertex:v1:",
         "ccp:gemini:v3:",
         "ccp:geminiish:v2:",

@@ -51,7 +51,6 @@ export default defineConfig({
             { label: 'OpenCode Go', slug: 'providers/opencode-go' },
             { label: 'Vertex AI', slug: 'providers/vertex' },
             { label: 'Gemini API', slug: 'providers/gemini' },
-            { label: 'Google AI Ultra plan', slug: 'providers/antigravity' },
             { label: 'Ollama Cloud', slug: 'providers/ollama' },
             { label: 'OrcaRouter', slug: 'providers/orcarouter' },
             { label: 'Cursor Agent', slug: 'providers/cursor-agent' },
