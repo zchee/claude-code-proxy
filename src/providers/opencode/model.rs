@@ -34,14 +34,6 @@ pub const MODELS: &[ModelSpec] = &[
         endpoint: EndpointKind::Responses,
     },
     ModelSpec {
-        id: "muse-spark-1.3-contributor",
-        endpoint: EndpointKind::Responses,
-    },
-    ModelSpec {
-        id: "muse-spark-1.2-contributor",
-        endpoint: EndpointKind::Responses,
-    },
-    ModelSpec {
         id: "subq-savant-1.4-free",
         endpoint: EndpointKind::Responses,
     },
@@ -90,11 +82,19 @@ pub const MODELS: &[ModelSpec] = &[
         endpoint: EndpointKind::ChatCompletions,
     },
     ModelSpec {
+        id: "glm-5.3-fast",
+        endpoint: EndpointKind::ChatCompletions,
+    },
+    ModelSpec {
         id: "glm-5.3-flash",
         endpoint: EndpointKind::ChatCompletions,
     },
     ModelSpec {
         id: "kimi-k3.1-pro",
+        endpoint: EndpointKind::ChatCompletions,
+    },
+    ModelSpec {
+        id: "kimi-k3.1-pro-fast",
         endpoint: EndpointKind::ChatCompletions,
     },
     ModelSpec {
@@ -159,6 +159,7 @@ const PREFIX_ONLY_MODELS: &[&str] = &[
     "claude-haiku-5-5",
     "muse-ember-1.1",
     "kimi-k3.1-pro",
+    "kimi-k3.1-pro-fast",
     "kimi-k3",
 ];
 
@@ -186,9 +187,9 @@ mod tests {
                 .filter(|model| model.endpoint == endpoint)
                 .count()
         };
-        assert_eq!(count(EndpointKind::ChatCompletions), 18);
+        assert_eq!(count(EndpointKind::ChatCompletions), 20);
         assert_eq!(count(EndpointKind::Messages), 6);
-        assert_eq!(count(EndpointKind::Responses), 7);
+        assert_eq!(count(EndpointKind::Responses), 5);
     }
 
     #[test]
@@ -216,7 +217,7 @@ mod tests {
             ("glm-5.4", EndpointKind::ChatCompletions),
             ("minimax-m4", EndpointKind::ChatCompletions),
             ("qwen3.8-max", EndpointKind::Messages),
-            ("muse-spark-1.3-contributor", EndpointKind::Responses),
+            ("glm-5.3-fast", EndpointKind::ChatCompletions),
         ] {
             let qualified = format!("{MODEL_PREFIX}{id}");
             assert_eq!(
@@ -250,6 +251,8 @@ mod tests {
             "minimax-m3.1-flash-free",
             "qwen3.7-max",
             "omen-alpha",
+            "muse-spark-1.3-contributor",
+            "muse-spark-1.2-contributor",
         ] {
             assert!(resolve(id).is_none(), "{id}");
             assert!(resolve(&format!("{MODEL_PREFIX}{id}")).is_none(), "{id}");

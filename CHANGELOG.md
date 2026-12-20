@@ -5,6 +5,15 @@ description: Release notes for claude-code-proxy.
 
 ## Unreleased
 
+- OpenCode Go users can select `glm-5.3-fast` and
+  `opencode-go/kimi-k3.1-pro-fast`, which OpenCode Go added on 2026-12-20.
+  The Kimi model is reachable only with the prefix, so a bare Kimi name
+  never moves to OpenCode Go, and it takes low, high or max effort like
+  `kimi-k3.1-pro`. `muse-spark-1.3-contributor` and
+  `muse-spark-1.2-contributor` are no longer accepted, because OpenCode Go
+  no longer serves them. See the
+  [OpenCode Go provider page](https://claude-code-proxy.raine.dev/providers/opencode-go/).
+
 - A vLLM server that cannot be reached no longer slows the model listing.
   The proxy gives up on a connection after a second instead of waiting the
   full five-second read timeout, and after a failed read it does not ask the

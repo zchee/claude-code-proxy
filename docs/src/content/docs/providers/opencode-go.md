@@ -37,10 +37,10 @@ ANTHROPIC_SMALL_FAST_MODEL=opencode-go/glm-5.4 \
 The bare IDs `gpt-6-luna`, `gpt-5.6-luna`, `grok-4.7`, `kimi-k3.1-pro`, and
 `muse-ember-1.1` remain owned by the existing Codex, Grok, Kimi, or Muse
 providers. Prefix those IDs with `opencode-go/` to select the OpenCode Go
-version. `claude-haiku-5-5` and `kimi-k3` are likewise only available with the
-prefix, so a Claude-style name never routes to OpenCode Go implicitly, and a
-configuration that used `kimi-k3` with Kimi does not move to OpenCode Go after
-Kimi Code retires that model.
+version. `claude-haiku-5-5`, `kimi-k3.1-pro-fast`, and `kimi-k3` are likewise
+only available with the prefix, so a Claude-style or Kimi name never routes to
+OpenCode Go implicitly, and a configuration that used `kimi-k3` with Kimi does
+not move to OpenCode Go after Kimi Code retires that model.
 
 ## Tools and streaming
 
@@ -60,7 +60,8 @@ locally and does not send that request to OpenCode Go.
 - `CCP_OPENCODE_BASE_URL` or `opencode.baseUrl` changes the API base URL.
 
 The proxy registers the text models of `/models`; its decision models
-(`jev-1.14`, `gemini-decision-1`, `gpt-6-luna-decision`), embedding models,
+(`jev-1.16`, `jev-1.14`, `gemini-decision-2`, `gemini-decision-1`,
+`gpt-6-luna-decision`), embedding models,
 and `gemini-4-argon` (served on Gemini's own APIs) are not registered.
 Unknown IDs are rejected locally. Access or usage-limit
 errors for registered models are surfaced from OpenCode.

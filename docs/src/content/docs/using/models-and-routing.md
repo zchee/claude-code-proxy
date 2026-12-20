@@ -24,8 +24,6 @@ The model ID in each request selects its provider. One proxy listener can serve 
 | Every `vllm/<served model name>`, listed or not; the list is read from the vLLM server | [vLLM](/providers/vllm/) |
 | Anthropic-style aliases such as `haiku`, `sonnet`, `opus`, `fable`, and registered `claude-*` aliases | The `aliasProvider`, Codex by default |
 
-`muse-spark-1.3-contributor` and `muse-spark-1.2-contributor` are OpenCode Go models and route to OpenCode Go, not to Muse.
-
 Use `gemini/<model-id>` to send a model to the Gemini API; a registered bare `gemini-4-*` ID still goes to Vertex AI.
 
 Every name that starts with `vertex/` routes to Vertex AI, and the Vertex AI provider decides the model family from the rest of the name:

@@ -913,9 +913,9 @@ fn map_reasoning_effort(req: &MessagesRequest, model: &str) -> anyhow::Result<Op
     ) {
         return Ok(Some(effort.into()));
     }
-    // K3.1 Pro takes low, high, or max; Kimi Code maps medium to high and
+    // K3.1 Pro and its fast variant take low, high, or max; Kimi Code maps medium to high and
     // xhigh to max, and so does the proxy.
-    if id == "kimi-k3.1-pro" {
+    if matches!(id.as_str(), "kimi-k3.1-pro" | "kimi-k3.1-pro-fast") {
         return Ok(Some(
             match effort {
                 "low" => "low",
@@ -2392,7 +2392,9 @@ mod tests {
             ("xhigh", "max"),
             ("max", "max"),
         ] {
-            assert_eq!(wire_effort("kimi-k3.1-pro", effort), expected, "{effort}");
+            for model in ["kimi-k3.1-pro", "kimi-k3.1-pro-fast"] {
+                assert_eq!(wire_effort(model, effort), expected, "{model} {effort}");
+            }
         }
         assert!(wire_effort("hy4", "high").is_null());
     }

@@ -610,15 +610,13 @@ mod tests {
             );
         }
         assert_eq!(registry.supported_models_for("muse").len(), 6);
-        // OpenCode Go serves two contributor ids itself; they stay its own.
-        for model in ["muse-spark-1.3-contributor", "muse-spark-1.2-contributor"] {
-            assert_eq!(
-                registry.provider_for_model(model, None).unwrap().name(),
-                "opencode",
-                "{model}"
-            );
-        }
-        for model in ["muse-wonder-full-1.0-contributor", "muse-image-1.0"] {
+        for model in [
+            "muse-wonder-full-1.0-contributor",
+            "muse-image-1.0",
+            // OpenCode Go no longer serves these, and Muse never did.
+            "muse-spark-1.3-contributor",
+            "muse-spark-1.2-contributor",
+        ] {
             assert!(
                 registry.provider_for_model(model, None).is_none(),
                 "{model}"
@@ -1030,6 +1028,7 @@ mod tests {
             ("kimi-k3.1-pro", Some("kimi")),
             // Prefix-only so that a bare name never switches provider.
             ("kimi-k3", None),
+            ("kimi-k3.1-pro-fast", None),
             ("muse-ember-1.1", Some("muse")),
         ] {
             assert_eq!(owner(model), expected, "{model}");
