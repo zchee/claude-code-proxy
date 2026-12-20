@@ -656,4 +656,65 @@ async fn daybreak_names_follow_the_cache_and_ask_for_daybreak_blue_on_every_rout
         rx.try_recv().is_err(),
         "a refused Daybreak request reached the upstream"
     );
+
+    // The handlers check the model the request finally goes to. A configured
+    // model override without Daybreak refuses a routed -daybreak name.
+    std::fs::write(
+        dir.path().join("config.json"),
+        json!({"codex":{"model":"gpt-6.1-terra"}}).to_string(),
+    )
+    .unwrap();
+    for route in ["/v1/messages", "/v1/chat/completions"] {
+        let mut request = json!({"model":"gpt-6-sol-daybreak",
+            "messages":[{"role":"user","content":"synthetic"}]});
+        if route == "/v1/messages" {
+            request["max_tokens"] = json!(64);
+        }
+        let response = client
+            .post(format!("{url}{route}"))
+            .json(&request)
+            .send()
+            .await
+            .unwrap();
+        let status = response.status();
+        let text = response.text().await.unwrap();
+        assert_eq!(status, 400, "error: override on {route}: {text}");
+        assert!(
+            text.contains("Daybreak is unavailable for model gpt-6.1-terra"),
+            "error: override on {route}: {text}"
+        );
+    }
+    std::fs::remove_file(dir.path().join("config.json")).unwrap();
+
+    // The web-search lane moves Luna to Sol; when the cache offers Daybreak on
+    // Luna only, the native route refuses instead of sending Sol without it.
+    std::fs::write(
+        dir.path().join("models_cache.json"),
+        serde_json::to_vec(&json!({"models":[
+            entry("gpt-6-luna", json!(["standard","daybreak_blue"])),
+            entry("gpt-6-sol", json!(["standard"])),
+        ]}))
+        .unwrap(),
+    )
+    .unwrap();
+    // The proxy looks at the cache file at most once a second.
+    tokio::time::sleep(Duration::from_millis(1_100)).await;
+    let response = client
+        .post(format!("{url}/v1/responses"))
+        .json(&json!({"model":"gpt-6-luna-daybreak","input":"synthetic",
+            "tools":[{"type":"web_search"}]}))
+        .send()
+        .await
+        .unwrap();
+    let status = response.status();
+    let text = response.text().await.unwrap();
+    assert_eq!(status, 400, "error: native web-search lane: {text}");
+    assert!(
+        text.contains("Daybreak is unavailable for model gpt-6-sol"),
+        "error: native web-search lane: {text}"
+    );
+    assert!(
+        rx.try_recv().is_err(),
+        "a refused Daybreak request reached the upstream"
+    );
 }

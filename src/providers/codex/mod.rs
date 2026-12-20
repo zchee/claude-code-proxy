@@ -134,6 +134,9 @@ impl CodexProvider {
                 error.to_string(),
             );
         }
+        // Claude Code's WebSearch tool goes to the Codex search endpoint, whose
+        // request has no access program, so Daybreak does not apply to it; the
+        // start log line records that a `-daybreak` request ran without it.
         if search::is_standalone_search_request(&body) {
             if let Some(monitor) = ctx.monitor.as_ref() {
                 monitor.model_resolved(&ctx.req_id, &resolved.model);
@@ -160,6 +163,10 @@ impl CodexProvider {
                     ("reqId".to_string(), serde_json::json!(&ctx.req_id)),
                     ("model".to_string(), serde_json::json!(&resolved.model)),
                     ("stream".to_string(), serde_json::json!(want_stream)),
+                    (
+                        "daybreakNotApplied".to_string(),
+                        serde_json::json!(resolved.daybreak),
+                    ),
                 ])),
             );
             if let Some(monitor) = ctx.monitor.as_ref() {

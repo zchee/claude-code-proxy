@@ -11,8 +11,9 @@ description: Release notes for claude-code-proxy.
   with HTTP 400, and the Codex CLI now sends
   `access_programs: {"cyber": "daybreak_blue"}` on a model that offers it. The
   proxy lists a `-daybreak` ID only for models whose entry in the Codex CLI's
-  model cache offers Daybreak Blue, and refuses a `-daybreak` request it
-  cannot send with the program. See
+  model cache offers Daybreak Blue, and refuses a `-daybreak` request whose
+  final model does not offer it. Claude Code's WebSearch tool requests go to
+  the Codex search endpoint without the program. See
   [Daybreak](https://claude-code-proxy.raine.dev/providers/codex/#daybreak).
 
 - On Codex, `sonnet`, `claude-sonnet-4-6` and `claude-sonnet-5` now select
