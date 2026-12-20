@@ -191,7 +191,7 @@ fn mock_state_for_tick(
     );
     success.project = Some("claude-code-proxy".to_string());
     success.provider = Some("codex".to_string());
-    success.model = Some("claude-sonnet-4-6 → gpt-5.6-terra".to_string());
+    success.model = Some("claude-sonnet-4-6 → gpt-6.1-terra".to_string());
     success.effort = Some("xhigh".to_string());
     success.generation_duration = Some(Duration::from_secs(4));
     success.generation_initial_output_tokens = 32;

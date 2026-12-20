@@ -5,6 +5,13 @@ description: Release notes for claude-code-proxy.
 
 ## Unreleased
 
+- On Codex, `sonnet`, `claude-sonnet-4-6` and `claude-sonnet-5` now select
+  `gpt-6.1-terra` instead of `gpt-5.6-terra`. OpenAI took GPT-5.6 Terra
+  out of the Codex model picker on 2026-12-02 and moves its threads to
+  GPT-6.1 Terra from 2026-12-23. `gpt-5.6-terra` can still be named
+  directly while the Codex CLI's catalog lists it. See the
+  [Codex provider page](https://claude-code-proxy.raine.dev/providers/codex/).
+
 - Gemini Helium, which Google released on 2026-12-18 as the successor to
   Gemini 4 Hydrogen, is listed on Vertex AI as `gemini-helium` (bare or
   `vertex/`, with a `-fast` Priority PayGo form) and on the Gemini API as
