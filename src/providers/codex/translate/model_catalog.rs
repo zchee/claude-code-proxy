@@ -31,6 +31,10 @@ pub struct CatalogModel {
     pub supported_in_api: bool,
     pub listed: bool,
     pub persistent_turn_budget: Option<PersistentTurnBudget>,
+    /// Whether the entry's `available_access_programs.cyber` offers
+    /// `daybreak_blue` to the signed-in account. `None` when the entry carries
+    /// no readable access-program metadata.
+    pub daybreak: Option<bool>,
 }
 
 /// The time budget the Codex CLI gives a persistent-reasoning turn, from the
@@ -78,6 +82,22 @@ struct CacheModel {
     visibility: Visibility,
     #[serde(default)]
     model_messages: Option<serde_json::Value>,
+    #[serde(default)]
+    available_access_programs: Option<serde_json::Value>,
+}
+
+/// The access program the Codex CLI selects for Daybreak Blue.
+const DAYBREAK_BLUE_PROGRAM: &str = "daybreak_blue";
+
+/// Reads whether `available_access_programs.cyber` lists Daybreak Blue. Missing
+/// or malformed metadata is unknown, never an offer.
+fn parse_daybreak(programs: Option<&serde_json::Value>) -> Option<bool> {
+    let cyber = programs?.get("cyber")?.as_array()?;
+    Some(
+        cyber
+            .iter()
+            .any(|program| program.as_str() == Some(DAYBREAK_BLUE_PROGRAM)),
+    )
 }
 
 /// A malformed or unusable budget is ignored rather than hiding the model.
@@ -128,6 +148,7 @@ fn valid_slug(slug: &str) -> bool {
         && !slug.ends_with("-fast")
         && !slug.ends_with("-ultrafast")
         && !slug.ends_with("-persistent")
+        && !slug.ends_with("-daybreak")
         && !crate::registry::is_anthropic_alias(slug)
         && !crate::registry::is_cursor_model(slug)
 }
@@ -150,6 +171,7 @@ fn parse_catalog(bytes: &[u8]) -> Option<Vec<CatalogModel>> {
             .filter(|model| valid_slug(&model.slug) && seen.insert(model.slug.clone()))
             .map(|model| CatalogModel {
                 persistent_turn_budget: parse_turn_budget(model.model_messages.as_ref()),
+                daybreak: parse_daybreak(model.available_access_programs.as_ref()),
                 listed: matches!(model.visibility, Visibility::List),
                 slug: model.slug,
                 use_responses_lite: model.use_responses_lite,
@@ -298,6 +320,64 @@ mod tests {
         )
         .unwrap();
         assert_eq!(models[0].persistent_turn_budget, None);
+    }
+
+    #[test]
+    fn reads_daybreak_blue_from_the_access_programs_and_treats_bad_metadata_as_unknown() {
+        let entry = |programs: Option<serde_json::Value>| {
+            let mut model = json!({"slug":"gpt-d","supported_in_api":true,"visibility":"list"});
+            if let Some(programs) = programs {
+                model["available_access_programs"] = programs;
+            }
+            model
+        };
+        let tests = [
+            (
+                "success: daybreak_blue offered",
+                Some(
+                    json!({"cyber":["standard","daybreak_blue"],"daybreak_availability":"available"}),
+                ),
+                Some(true),
+            ),
+            (
+                "success: standard only",
+                Some(json!({"cyber":["standard"],"daybreak_availability":"unavailable_for_model"})),
+                Some(false),
+            ),
+            (
+                "success: daybreak_red alone is not Daybreak Blue",
+                Some(json!({"cyber":["daybreak_red"]})),
+                Some(false),
+            ),
+            ("error: no metadata", None, None),
+            (
+                "error: cyber is not a list",
+                Some(json!({"cyber":"daybreak_blue"})),
+                None,
+            ),
+            (
+                "error: metadata is not an object",
+                Some(json!(["daybreak_blue"])),
+                None,
+            ),
+        ];
+        for (name, programs, expected) in tests {
+            let bytes = serde_json::to_vec(&json!({"models":[entry(programs)]})).unwrap();
+            let models = parse_catalog(&bytes).unwrap();
+            assert_eq!(models.len(), 1, "{name}: the model stays listed");
+            assert_eq!(models[0].daybreak, expected, "{name}");
+        }
+    }
+
+    #[test]
+    fn a_slug_ending_in_the_daybreak_suffix_is_not_trusted() {
+        let models = parse_catalog(
+            br#"{"models":[
+            {"slug":"gpt-6-sol-daybreak","supported_in_api":true,"visibility":"list"}
+        ]}"#,
+        )
+        .unwrap();
+        assert!(models.is_empty());
     }
 
     #[test]
