@@ -89,6 +89,7 @@ fn translate_compact() -> Value {
         model: "gpt-5.5".to_string(),
         use_responses_lite: false,
         persistent: false,
+        daybreak: false,
         conversation: None,
     };
     let out = translate_request(&compact_request(), opts).unwrap();

@@ -529,3 +529,131 @@ async fn persistent_model_carries_the_codex_turn_budget_and_time_in_actual_proce
         "{plain}"
     );
 }
+
+#[tokio::test]
+async fn daybreak_names_follow_the_cache_and_ask_for_daybreak_blue_on_every_route() {
+    let dir = TempDir::new().unwrap();
+    let entry = |slug: &str, cyber: Value| {
+        json!({"slug":slug,"supported_in_api":true,"visibility":"list","use_responses_lite":true,
+            "available_access_programs":{"cyber":cyber}})
+    };
+    std::fs::write(
+        dir.path().join("models_cache.json"),
+        serde_json::to_vec(&json!({"models":[
+            entry("gpt-6-sol", json!(["standard","daybreak_blue"])),
+            entry("gpt-6.1-terra", json!(["standard"])),
+        ]}))
+        .unwrap(),
+    )
+    .unwrap();
+
+    let output = command(&dir).args(["models", "--full"]).output().unwrap();
+    assert!(output.status.success());
+    let listing = String::from_utf8(output.stdout).unwrap();
+    for listed in ["gpt-6-sol-daybreak", "gpt-6-sol-fast-daybreak"] {
+        assert!(listing.contains(listed), "{listed}: {listing}");
+    }
+    // The cache offers gpt-6.1-terra only the standard program, and a model the
+    // cache does not describe gets no Daybreak name either.
+    for absent in ["gpt-6.1-terra-daybreak", "gpt-6-luna-daybreak"] {
+        assert!(!listing.contains(absent), "{absent}");
+    }
+
+    let (_proxy, url, mut rx) = start_proxy_with_capture(&dir).await;
+    let client = reqwest::Client::builder()
+        .no_proxy()
+        .timeout(Duration::from_secs(10))
+        .build()
+        .unwrap();
+    let daybreak_blue = json!({"cyber":"daybreak_blue"});
+    let tests = [
+        (
+            "success: messages",
+            "/v1/messages",
+            json!({"model":"gpt-6-sol-daybreak","max_tokens":64,"stream":false,
+                "messages":[{"role":"user","content":"synthetic"}]}),
+            Some(&daybreak_blue),
+            None,
+        ),
+        (
+            "success: messages with a tier",
+            "/v1/messages",
+            json!({"model":"gpt-6-sol-fast-daybreak","max_tokens":64,"stream":false,
+                "messages":[{"role":"user","content":"synthetic"}]}),
+            Some(&daybreak_blue),
+            Some("priority"),
+        ),
+        (
+            "success: chat completions",
+            "/v1/chat/completions",
+            json!({"model":"gpt-6-sol-daybreak","stream":false,
+                "messages":[{"role":"user","content":"synthetic"}]}),
+            Some(&daybreak_blue),
+            None,
+        ),
+        (
+            "success: native responses replace the body's own program",
+            "/v1/responses",
+            json!({"model":"gpt-6-sol-daybreak","input":"synthetic","stream":false,
+                "access_programs":{"cyber":"standard"}}),
+            Some(&daybreak_blue),
+            None,
+        ),
+        (
+            "success: no suffix leaves the field out",
+            "/v1/messages",
+            json!({"model":"gpt-6-sol","max_tokens":64,"stream":false,
+                "messages":[{"role":"user","content":"synthetic"}]}),
+            None,
+            None,
+        ),
+    ];
+    for (name, route, request, program, tier) in tests {
+        let response = client
+            .post(format!("{url}{route}"))
+            .json(&request)
+            .send()
+            .await
+            .unwrap();
+        let status = response.status();
+        let text = response.text().await.unwrap();
+        assert!(status.is_success(), "{name}: {status} {text}");
+        let body = tokio::time::timeout(Duration::from_secs(5), rx.recv())
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(body["model"], "gpt-6-sol", "{name}");
+        assert_eq!(body.get("access_programs"), program, "{name}");
+        assert_eq!(
+            body.get("service_tier").and_then(Value::as_str),
+            tier,
+            "{name}"
+        );
+    }
+
+    // A model without Daybreak never reaches the upstream under a -daybreak
+    // name: the request is refused instead of running without the program.
+    for route in ["/v1/messages", "/v1/chat/completions", "/v1/responses"] {
+        let request = if route == "/v1/responses" {
+            json!({"model":"gpt-6.1-terra-daybreak","input":"synthetic"})
+        } else {
+            json!({"model":"gpt-6.1-terra-daybreak","max_tokens":64,
+                "messages":[{"role":"user","content":"synthetic"}]})
+        };
+        let response = client
+            .post(format!("{url}{route}"))
+            .json(&request)
+            .send()
+            .await
+            .unwrap();
+        assert!(
+            response.status().is_client_error(),
+            "error: {route} answered {}",
+            response.status()
+        );
+    }
+    assert!(
+        rx.try_recv().is_err(),
+        "a refused Daybreak request reached the upstream"
+    );
+}

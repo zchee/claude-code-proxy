@@ -5,6 +5,16 @@ description: Release notes for claude-code-proxy.
 
 ## Unreleased
 
+- Codex users can ask for OpenAI's Daybreak Blue access program by
+  appending `-daybreak` to a model ID, such as `gpt-6-sol-daybreak`. Daybreak
+  is no longer a model: the ChatGPT backend rejects `gpt-daybreak-blue-latest`
+  with HTTP 400, and the Codex CLI now sends
+  `access_programs: {"cyber": "daybreak_blue"}` on a model that offers it. The
+  proxy lists a `-daybreak` ID only for models whose entry in the Codex CLI's
+  model cache offers Daybreak Blue, and refuses a `-daybreak` request it
+  cannot send with the program. See
+  [Daybreak](https://claude-code-proxy.raine.dev/providers/codex/#daybreak).
+
 - On Codex, `sonnet`, `claude-sonnet-4-6` and `claude-sonnet-5` now select
   `gpt-6.1-terra` instead of `gpt-5.6-terra`. OpenAI took GPT-5.6 Terra
   out of the Codex model picker on 2026-12-02 and moves its threads to

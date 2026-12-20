@@ -51,8 +51,8 @@ use self::count_tokens::count_translated_tokens;
 use self::translate::accumulate::accumulate_response_with_traffic;
 use self::translate::live_stream::LiveStreamTranslator;
 use self::translate::model_allowlist::{
-    assert_allowed_model, full_lane_web_search_model, resolve_model_request_with_config_override,
-    uses_responses_lite_with_full_lane,
+    assert_allowed_model, check_daybreak, full_lane_web_search_model,
+    resolve_model_request_with_config_override, uses_responses_lite_with_full_lane,
 };
 use self::translate::reducer::finish_metadata_from_upstream;
 use self::translate::request::{
@@ -125,6 +125,13 @@ impl CodexProvider {
                     "Model \"{model}\" resolves to unsupported model \"{}\"",
                     e.model
                 ),
+            );
+        }
+        if let Err(error) = check_daybreak(&resolved.model, resolved.daybreak) {
+            return json_error(
+                StatusCode::BAD_REQUEST,
+                "invalid_request_error",
+                error.to_string(),
             );
         }
         if search::is_standalone_search_request(&body) {
@@ -208,6 +215,14 @@ impl CodexProvider {
         }
         let use_responses_lite =
             apply_model_lane_for_request(&mut resolved.model, &body, config::codex_full_lane());
+        // The web-search lane can move the request to another model.
+        if let Err(error) = check_daybreak(&resolved.model, resolved.daybreak) {
+            return json_error(
+                StatusCode::BAD_REQUEST,
+                "invalid_request_error",
+                error.to_string(),
+            );
+        }
         if let Some(monitor) = ctx.monitor.as_ref() {
             monitor.model_resolved(&ctx.req_id, &resolved.model);
         }
@@ -227,6 +242,7 @@ impl CodexProvider {
                 model: resolved.model.clone(),
                 use_responses_lite,
                 persistent: resolved.persistent,
+                daybreak: resolved.daybreak,
                 conversation: conversation_identity.clone(),
             },
         ) {
@@ -642,6 +658,14 @@ impl Provider for CodexProvider {
         }
         let use_responses_lite =
             apply_model_lane_for_request(&mut resolved.model, &body, config::codex_full_lane());
+        // The web-search lane can move the request to another model.
+        if let Err(error) = check_daybreak(&resolved.model, resolved.daybreak) {
+            return json_error(
+                StatusCode::BAD_REQUEST,
+                "invalid_request_error",
+                error.to_string(),
+            );
+        }
         if let Some(monitor) = ctx.monitor.as_ref() {
             monitor.model_resolved(&ctx.req_id, &resolved.model);
         }
@@ -654,6 +678,7 @@ impl Provider for CodexProvider {
                 model: resolved.model.clone(),
                 use_responses_lite,
                 persistent: resolved.persistent,
+                daybreak: resolved.daybreak,
                 conversation: None,
             },
         ) {
@@ -2084,6 +2109,7 @@ mod tests {
             parallel_tool_calls: true,
             include: None,
             client_metadata: None,
+            access_programs: None,
             service_tier: None,
             prompt_cache_key: None,
             text: translate::request::ResponsesText {
@@ -2583,6 +2609,7 @@ mod tests {
                 model: "gpt-5.6-sol".to_string(),
                 use_responses_lite: true,
                 persistent: false,
+                daybreak: false,
                 conversation: None,
             },
         )
@@ -2770,6 +2797,7 @@ mod tests {
                             model: resolved,
                             use_responses_lite: lite,
                             persistent: false,
+                            daybreak: false,
                             conversation: None,
                         },
                     )
@@ -2829,6 +2857,7 @@ mod tests {
                         model: resolved.model,
                         use_responses_lite: lite,
                         persistent: resolved.persistent,
+                        daybreak: resolved.daybreak,
                         conversation: None,
                     },
                 )
@@ -2892,6 +2921,7 @@ mod tests {
                 model: "gpt-5.6-sol".to_string(),
                 use_responses_lite: true,
                 persistent: false,
+                daybreak: false,
                 conversation: None,
             },
         )

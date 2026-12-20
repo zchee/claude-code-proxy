@@ -73,6 +73,14 @@ On `/v1/messages`, the proxy also adds what the Codex CLI adds to each persisten
 
 The proxy remembers when each turn started in memory, per Claude Code session and subagent. After a restart, a turn's budget counts from the first request the new process sees, and a request without a session header gets a full budget every time. With `CCP_CODEX_PREVIOUS_RESPONSE_ID=1`, a continued request sends the new input followed by a fresh deadline and time, and the upstream keeps the earlier ones in its history, as the Codex CLI does. The Codex CLI's longer persistent-mode instructions are not added, because they direct the model to Codex tools that Claude Code does not have. Compaction requests get none of these messages and are held to the compaction effort cap unless `CCP_COMPACT_EFFORT=off`. The Codex CLI's `clock.curr_time` and `clock.sleep` tools are not offered, because Claude Code cannot run them. A long reasoning stretch can hold the response head longer than the five-minute header timeout described below; raise `CCP_CODEX_HEADER_TIMEOUT_MS` if persistent requests fail with a header timeout.
 
+### Daybreak
+
+Daybreak Blue is OpenAI's access program with fewer cybersecurity refusals for approved defensive work. It is not a model: the Codex CLI asks for it per request with `access_programs: {"cyber": "daybreak_blue"}` on a model that offers it. The former `gpt-daybreak-blue-latest` model ID is no longer in the Codex catalog, and the ChatGPT backend answers it with HTTP 400 "not supported when using Codex with a ChatGPT account".
+
+Append `-daybreak` to a model ID to ask for Daybreak Blue: `gpt-6-sol-daybreak`, or `gpt-6-sol-fast-daybreak` with the priority tier. `-daybreak` is the last suffix, after `-fast`, `-ultrafast` and `-persistent`. The proxy removes it from the upstream model and adds the access program to the request on `/v1/messages`, `/v1/chat/completions` and `/v1/responses`, over HTTP and WebSocket alike; on `/v1/responses` it replaces any `access_programs` the body carries. Without the suffix the field is left out, as before.
+
+OpenAI decides per account which models offer Daybreak, so the proxy compiles in no list. It reads `available_access_programs` from the Codex CLI's model cache (`$CODEX_HOME/models_cache.json`) and lists and accepts a `-daybreak` ID only for a model whose entry offers `daybreak_blue`; run the Codex CLI once after signing in to refresh the cache. A `-daybreak` request whose final model does not offer it, after aliases, `CCP_CODEX_MODEL` and the web-search lane, fails with HTTP 400 instead of running without Daybreak. A standalone web search request (Claude Code's WebSearch tool) goes to the Codex search endpoint without the access program; the Codex CLI's own search requests carry none either, as far as its source shows.
+
 ## Usage reporting
 
 Terminal `/v1/messages` usage includes Codex reasoning counts in

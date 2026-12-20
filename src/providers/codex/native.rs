@@ -20,11 +20,12 @@ use crate::traffic::{
 
 use super::client::{CodexError, CodexHttpClient};
 use super::translate::model_allowlist::{
-    MODEL_ALIASES, allowed_models_display, assert_allowed_model, full_lane_web_search_model,
-    service_tier_for_model, split_persistent_suffix, split_tier_suffix,
-    supports_persistent_reasoning, uses_responses_lite_with_full_lane,
+    MODEL_ALIASES, allowed_models_display, assert_allowed_model, check_daybreak,
+    full_lane_web_search_model, service_tier_for_model, split_daybreak_suffix,
+    split_persistent_suffix, split_tier_suffix, supports_persistent_reasoning,
+    uses_responses_lite_with_full_lane,
 };
-use super::translate::request::{Effort, ServiceTier};
+use super::translate::request::{AccessPrograms, Effort, ServiceTier};
 
 pub struct CodexNativeBackend {
     client: Arc<CodexHttpClient>,
@@ -97,7 +98,7 @@ pub fn validate_native_request_model(body: &Value) -> Result<String, Response> {
                 None,
             )
         })?;
-    let (resolved, _, _) = resolve_native_model(&requested);
+    let (resolved, _, _, _) = resolve_native_model(&requested);
     if let Err(error) = assert_allowed_model(&resolved) {
         return Err(openai_error(
             StatusCode::BAD_REQUEST,
@@ -121,13 +122,30 @@ fn shape_native_request(body: &mut Value, full_lane: bool) -> Result<NativeResol
         .as_object_mut()
         .expect("validated native Responses body must be an object");
 
-    let (mut model, service_tier, persistent) = resolve_native_model(&requested);
+    let (mut model, service_tier, persistent, daybreak) = resolve_native_model(&requested);
 
     let hosted_web_search = has_native_hosted_web_search(object);
     if hosted_web_search {
         model = full_lane_web_search_model(&model).to_string();
     }
+    if let Err(error) = check_daybreak(&model, daybreak) {
+        return Err(openai_error(
+            StatusCode::BAD_REQUEST,
+            "invalid_request_error",
+            error.to_string(),
+            Some("model"),
+            None,
+        ));
+    }
     object.insert("model".to_string(), Value::String(model.clone()));
+    // A `-daybreak` name is the most specific choice, so it replaces any
+    // access program the body itself carries.
+    if daybreak {
+        object.insert(
+            "access_programs".to_string(),
+            json!(AccessPrograms::DAYBREAK_BLUE),
+        );
+    }
     shape_native_persistent_effort(object, &model, persistent);
     if let Some(tier) = service_tier
         && !object.contains_key("service_tier")
@@ -178,7 +196,11 @@ fn shape_native_persistent_effort(object: &mut Map<String, Value>, model: &str, 
     }
 }
 
-fn resolve_native_model(requested: &str) -> (String, Option<ServiceTier>, bool) {
+fn resolve_native_model(requested: &str) -> (String, Option<ServiceTier>, bool, bool) {
+    let (requested, daybreak) = match split_daybreak_suffix(requested) {
+        Some(named) => (named, true),
+        None => (requested, false),
+    };
     let (requested, persistent) = match split_persistent_suffix(requested) {
         Some(named) => (named, true),
         None => (requested, false),
@@ -192,7 +214,7 @@ fn resolve_native_model(requested: &str) -> (String, Option<ServiceTier>, bool) 
         .find(|(alias, _)| *alias == requested)
         .map(|(_, target)| *target)
         .unwrap_or(requested);
-    (model.to_string(), service_tier, persistent)
+    (model.to_string(), service_tier, persistent, daybreak)
 }
 
 fn has_native_hosted_web_search(object: &Map<String, Value>) -> bool {

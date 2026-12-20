@@ -3,10 +3,10 @@ use serde_json::{Map, Value, json};
 
 use crate::providers::codex::translate::{
     model_allowlist::{
-        allowed_models_display, assert_allowed_model, effort_for_model, resolve_model_request,
-        uses_responses_lite,
+        allowed_models_display, assert_allowed_model, check_daybreak, effort_for_model,
+        resolve_model_request, uses_responses_lite,
     },
-    request::{Effort, resolve_effort_override, to_codex_effort},
+    request::{AccessPrograms, Effort, resolve_effort_override, to_codex_effort},
 };
 use crate::{config, registry::normalize_incoming_model};
 
@@ -62,6 +62,8 @@ fn translate_request_with_override(
             Some("model_not_supported"),
         )
     })?;
+    check_daybreak(&resolved.model, resolved.daybreak)
+        .map_err(|error| ChatError::invalid(error.to_string(), Some("model"), None))?;
     let use_responses_lite = uses_responses_lite(&resolved.model);
 
     let messages = object
@@ -143,6 +145,12 @@ fn translate_request_with_override(
         upstream.insert(
             "service_tier".to_string(),
             serde_json::to_value(tier).unwrap(),
+        );
+    }
+    if resolved.daybreak {
+        upstream.insert(
+            "access_programs".to_string(),
+            json!(AccessPrograms::DAYBREAK_BLUE),
         );
     }
     let mut reasoning = Map::from_iter([("context".to_string(), json!("all_turns"))]);

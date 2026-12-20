@@ -46,6 +46,9 @@ pub struct ResolvedModel {
     /// The request named a `-persistent` model and the resolved model offers
     /// persistent reasoning.
     pub persistent: bool,
+    /// The request named a `-daybreak` model, so the upstream request must ask
+    /// for the Daybreak Blue access program (see [`check_daybreak`]).
+    pub daybreak: bool,
 }
 
 /// True for baseline models and for API-supported models from the Codex
@@ -96,6 +99,57 @@ const ULTRAFAST_SUFFIX: &str = "-ultrafast";
 pub const PERSISTENT_MODELS: &[&str] = &["gpt-6.3-astra"];
 
 const PERSISTENT_SUFFIX: &str = "-persistent";
+
+const DAYBREAK_SUFFIX: &str = "-daybreak";
+
+/// Whether the Codex CLI's model cache says the signed-in account may use
+/// Daybreak Blue on `model`. Availability is decided per account by OpenAI, so
+/// the proxy compiles in no list: without the cache's access-program metadata
+/// it offers no `-daybreak` name.
+pub fn supports_daybreak(model: &str) -> bool {
+    catalog_model(model).is_some_and(|entry| entry.daybreak == Some(true))
+}
+
+/// Splits a local `-daybreak` suffix off a model name. It is the outermost
+/// suffix, after any tier and `-persistent` suffix, so `gpt-6-sol-daybreak`
+/// and `gpt-6-sol-fast-daybreak` are accepted; the returned name keeps the
+/// inner suffixes. Whether the model offers Daybreak is checked on the model
+/// the request finally goes to (see [`check_daybreak`]).
+pub fn split_daybreak_suffix(model: &str) -> Option<&str> {
+    model.strip_suffix(DAYBREAK_SUFFIX)
+}
+
+/// A `-daybreak` name resolved to a model the account cannot use with
+/// Daybreak Blue.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DaybreakUnavailableError {
+    pub model: String,
+}
+
+impl std::fmt::Display for DaybreakUnavailableError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(
+            f,
+            "Daybreak is unavailable for model {} according to the Codex CLI model cache; \
+             use a model whose -daybreak name `claude-code-proxy models` lists, or run the Codex \
+             CLI once to refresh the cache",
+            self.model
+        )
+    }
+}
+
+/// Refuses a `-daybreak` request whose final model, after aliases, the
+/// configured override and the web-search lane, does not offer Daybreak Blue.
+/// Sending it without the access program would quietly run the request
+/// without Daybreak.
+pub fn check_daybreak(model: &str, daybreak: bool) -> Result<(), DaybreakUnavailableError> {
+    if daybreak && !supports_daybreak(model) {
+        return Err(DaybreakUnavailableError {
+            model: model.to_string(),
+        });
+    }
+    Ok(())
+}
 
 pub fn supports_persistent_reasoning(model: &str) -> bool {
     PERSISTENT_MODELS.contains(&model)
@@ -157,6 +211,15 @@ pub fn tier_model_variants(model: &str) -> Vec<String> {
                 .map(|variant| format!("{variant}{PERSISTENT_SUFFIX}")),
         );
     }
+    if supports_daybreak(model) {
+        let named = variants.clone();
+        variants.push(format!("{model}{DAYBREAK_SUFFIX}"));
+        variants.extend(
+            named
+                .into_iter()
+                .map(|variant| format!("{variant}{DAYBREAK_SUFFIX}")),
+        );
+    }
     variants
 }
 
@@ -171,6 +234,10 @@ pub fn service_tier_for_model(model: &str, tier: ServiceTier) -> ServiceTier {
 }
 
 fn resolve_tier_model_alias(model: &str) -> ResolvedModel {
+    let (model, daybreak) = match split_daybreak_suffix(model) {
+        Some(named) => (named, true),
+        None => (model, false),
+    };
     let (model, persistent) = match split_persistent_suffix(model) {
         Some(named) => (named, true),
         None => (model, false),
@@ -180,11 +247,13 @@ fn resolve_tier_model_alias(model: &str) -> ResolvedModel {
             model: base.to_string(),
             service_tier: Some(tier),
             persistent,
+            daybreak,
         },
         None => ResolvedModel {
             model: model.to_string(),
             service_tier: None,
             persistent,
+            daybreak,
         },
     }
 }
@@ -225,11 +294,15 @@ fn resolve_with_model_override(model: &str, override_model: Option<&str>) -> Res
     // only when that model offers persistent reasoning.
     let persistent = (resolved.persistent || requested.persistent)
         && supports_persistent_reasoning(&resolved.model);
+    // Unlike a tier, Daybreak is never dropped: a `-daybreak` request whose
+    // final model cannot take it is refused by `check_daybreak`.
+    let daybreak = resolved.daybreak || requested.daybreak;
 
     ResolvedModel {
         model: resolved.model,
         service_tier,
         persistent,
+        daybreak,
     }
 }
 
@@ -318,12 +391,73 @@ pub fn is_valid_model_for_codex(model: &str) -> bool {
     if split_tier_suffix(model).is_some() || split_persistent_suffix(model).is_some() {
         return true;
     }
+    if let Some(named) = split_daybreak_suffix(model) {
+        let named = split_persistent_suffix(named).unwrap_or(named);
+        let base = split_tier_suffix(named).map_or(named, |(base, _)| base);
+        return supports_daybreak(base);
+    }
     MODEL_ALIASES.iter().any(|(alias, _)| *alias == model)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn daybreak_suffix_is_the_outermost_and_keeps_the_inner_suffixes() {
+        let tests = [
+            (
+                "success: bare",
+                "gpt-6-sol-daybreak",
+                "gpt-6-sol",
+                None,
+                true,
+            ),
+            (
+                "success: after a tier",
+                "gpt-6-sol-fast-daybreak",
+                "gpt-6-sol",
+                Some(ServiceTier::Priority),
+                true,
+            ),
+            (
+                "error: before a tier it is part of the name",
+                "gpt-6-sol-daybreak-fast",
+                "gpt-6-sol-daybreak-fast",
+                None,
+                false,
+            ),
+            ("success: no suffix", "gpt-6-sol", "gpt-6-sol", None, false),
+        ];
+        for (name, requested, model, tier, daybreak) in tests {
+            let resolved = resolve_with_model_override(requested, None);
+            assert_eq!(resolved.model, model, "{name}");
+            assert_eq!(resolved.service_tier, tier, "{name}");
+            assert_eq!(resolved.daybreak, daybreak, "{name}");
+        }
+    }
+
+    #[test]
+    fn daybreak_carries_over_to_the_configured_override_model() {
+        let resolved = resolve_with_model_override("gpt-6-sol-daybreak", Some("gpt-6-luna"));
+        assert_eq!(resolved.model, "gpt-6-luna");
+        assert!(resolved.daybreak);
+    }
+
+    #[test]
+    fn daybreak_on_a_model_the_cache_does_not_offer_it_for_is_refused() {
+        // No Codex model cache describes this model, so Daybreak is unknown and
+        // refused rather than sent without the access program.
+        let model = "gpt-synthetic-uncached";
+        assert_eq!(
+            check_daybreak(model, true),
+            Err(DaybreakUnavailableError {
+                model: model.to_string()
+            })
+        );
+        assert_eq!(check_daybreak(model, false), Ok(()));
+        assert!(!is_valid_model_for_codex("gpt-synthetic-uncached-daybreak"));
+    }
 
     #[test]
     fn haiku_resolves_to_luna() {
@@ -524,23 +658,42 @@ mod tests {
 
     #[test]
     fn tier_model_variants_lists_supported_suffixes() {
-        assert_eq!(
-            tier_model_variants("gpt-6-astra"),
-            ["gpt-6-astra-fast", "gpt-6-astra-ultrafast"]
-        );
-        assert_eq!(
-            tier_model_variants("gpt-6.2-sol"),
-            ["gpt-6.2-sol-fast", "gpt-6.2-sol-ultrafast"]
-        );
-        assert_eq!(tier_model_variants("gpt-6-sol"), ["gpt-6-sol-fast"]);
-        assert_eq!(
-            tier_model_variants("gpt-6.3-astra"),
-            [
-                "gpt-6.3-astra-fast",
-                "gpt-6.3-astra-persistent",
-                "gpt-6.3-astra-fast-persistent",
-            ]
-        );
+        // `-daybreak` names depend on the developer's Codex model cache, so the
+        // expectation adds them exactly when that cache offers Daybreak Blue.
+        let expected = |model: &str, variants: &[&str]| {
+            let mut expected: Vec<String> = variants.iter().map(|v| (*v).to_string()).collect();
+            if supports_daybreak(model) {
+                let named = expected.clone();
+                expected.push(format!("{model}-daybreak"));
+                expected.extend(named.into_iter().map(|v| format!("{v}-daybreak")));
+            }
+            expected
+        };
+        for (model, variants) in [
+            (
+                "gpt-6-astra",
+                &["gpt-6-astra-fast", "gpt-6-astra-ultrafast"][..],
+            ),
+            (
+                "gpt-6.2-sol",
+                &["gpt-6.2-sol-fast", "gpt-6.2-sol-ultrafast"],
+            ),
+            ("gpt-6-sol", &["gpt-6-sol-fast"]),
+            (
+                "gpt-6.3-astra",
+                &[
+                    "gpt-6.3-astra-fast",
+                    "gpt-6.3-astra-persistent",
+                    "gpt-6.3-astra-fast-persistent",
+                ],
+            ),
+        ] {
+            assert_eq!(
+                tier_model_variants(model),
+                expected(model, variants),
+                "{model}"
+            );
+        }
     }
 
     #[test]

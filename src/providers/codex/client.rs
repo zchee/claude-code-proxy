@@ -3291,6 +3291,7 @@ mod tests {
             parallel_tool_calls: true,
             include: None,
             client_metadata: None,
+            access_programs: None,
             service_tier: None,
             prompt_cache_key: None,
             text: super::super::translate::request::ResponsesText {
@@ -5424,7 +5425,7 @@ mod tests {
     }
 
     #[test]
-    fn build_websocket_request_removes_stream() {
+    fn build_websocket_request_removes_stream_and_keeps_access_programs() {
         let input = vec![
             super::super::translate::request::ResponsesInputItem::Message {
                 role: "user".to_string(),
@@ -5435,7 +5436,7 @@ mod tests {
                 ],
             },
         ];
-        let req = ResponsesRequest {
+        let mut req = ResponsesRequest {
             model: "gpt-5.5".to_string(),
             instructions: None,
             input,
@@ -5446,6 +5447,7 @@ mod tests {
             parallel_tool_calls: true,
             include: None,
             client_metadata: None,
+            access_programs: None,
             service_tier: None,
             prompt_cache_key: None,
             text: super::super::translate::request::ResponsesText {
@@ -5461,6 +5463,15 @@ mod tests {
         );
         assert!(payload.get("stream").is_none());
         assert!(payload.get("previous_response_id").is_none());
+        assert!(payload.get("access_programs").is_none());
+
+        // The WebSocket frame carries the same access program as the HTTP body.
+        req.access_programs = Some(super::super::translate::request::AccessPrograms::DAYBREAK_BLUE);
+        let payload = build_websocket_request(&req, None);
+        assert_eq!(
+            payload["access_programs"],
+            serde_json::json!({"cyber":"daybreak_blue"})
+        );
     }
 
     #[test]

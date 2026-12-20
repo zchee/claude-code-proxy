@@ -103,6 +103,10 @@ pub struct ResponsesRequest {
     pub include: Option<Vec<String>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub client_metadata: Option<std::collections::HashMap<String, String>>,
+    /// The access program the request asks for. Left out unless a `-daybreak`
+    /// model was named, so every other request body is unchanged.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub access_programs: Option<AccessPrograms>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub service_tier: Option<ServiceTier>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -110,6 +114,31 @@ pub struct ResponsesRequest {
     pub text: ResponsesText,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reasoning: Option<ResponsesReasoning>,
+}
+
+/// `access_programs` of a Responses request, in the wire form the Codex CLI
+/// sends: `{"cyber": "daybreak_blue"}`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AccessPrograms {
+    pub cyber: CyberAccessProgram,
+}
+
+impl AccessPrograms {
+    /// The selection a `-daybreak` model name asks for.
+    pub const DAYBREAK_BLUE: Self = Self {
+        cyber: CyberAccessProgram::DaybreakBlue,
+    };
+}
+
+/// The cyber access programs the Codex backend knows. The proxy selects only
+/// Daybreak Blue; the others are read so a request body that carries them
+/// still parses.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum CyberAccessProgram {
+    Standard,
+    DaybreakBlue,
+    DaybreakRed,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -273,6 +302,9 @@ pub struct TranslateOptions {
     pub use_responses_lite: bool,
     /// The request named a `-persistent` model; selects persistent reasoning.
     pub persistent: bool,
+    /// The request named a `-daybreak` model; asks for Daybreak Blue. The
+    /// caller has already checked that the model offers it.
+    pub daybreak: bool,
     /// The conversation the request belongs to, which anchors the deadline of
     /// a persistent-reasoning turn.
     pub conversation: Option<ConversationIdentity>,
@@ -529,6 +561,7 @@ pub fn translate_openai_compatible_request(
             model,
             use_responses_lite: false,
             persistent: false,
+            daybreak: false,
             conversation: None,
         },
         false,
@@ -568,6 +601,7 @@ fn translate_request_inner(
         tools: None,
         include: None,
         client_metadata: None,
+        access_programs: None,
         service_tier: None,
         prompt_cache_key: None,
         reasoning: None,
@@ -630,6 +664,9 @@ fn translate_request_inner(
 
     if let Some(sid) = opts.session_id {
         out.prompt_cache_key = Some(sid);
+    }
+    if opts.daybreak {
+        out.access_programs = Some(AccessPrograms::DAYBREAK_BLUE);
     }
 
     if apply_codex_config {
@@ -1302,6 +1339,7 @@ mod tests {
             model: "gpt-5.5".to_string(),
             use_responses_lite: false,
             persistent: false,
+            daybreak: false,
             conversation: None,
         }
     }
@@ -1506,6 +1544,7 @@ mod tests {
                 model: "gpt-5.5".to_string(),
                 use_responses_lite: false,
                 persistent: false,
+                daybreak: false,
                 conversation: None,
             },
         )
@@ -1663,6 +1702,7 @@ mod tests {
                 model: "gpt-5.6-sol".to_string(),
                 use_responses_lite: true,
                 persistent: false,
+                daybreak: false,
                 conversation: None,
             },
         )
@@ -1698,6 +1738,7 @@ mod tests {
                 model: "gpt-5.6-sol".to_string(),
                 use_responses_lite: false,
                 persistent: false,
+                daybreak: false,
                 conversation: None,
             },
         )
@@ -2909,6 +2950,36 @@ mod tests {
         )
         .unwrap();
         assert_eq!(out.reasoning.unwrap().context.as_deref(), Some("all_turns"));
+    }
+
+    #[test]
+    fn daybreak_option_asks_for_daybreak_blue_and_is_otherwise_left_out() {
+        let req: MessagesRequest = serde_json::from_value(json!({
+            "model": "gpt-6-sol-daybreak",
+            "messages": [{"role":"user", "content":"hello"}]
+        }))
+        .unwrap();
+        let tests = [
+            (
+                "success: daybreak",
+                true,
+                Some(json!({"cyber":"daybreak_blue"})),
+            ),
+            ("success: standard request", false, None),
+        ];
+        for (name, daybreak, expected) in tests {
+            let out = translate_request(
+                &req,
+                TranslateOptions {
+                    model: "gpt-6-sol".to_string(),
+                    daybreak,
+                    ..opts()
+                },
+            )
+            .unwrap();
+            let value = serde_json::to_value(&out).unwrap();
+            assert_eq!(value.get("access_programs").cloned(), expected, "{name}");
+        }
     }
 
     #[test]
