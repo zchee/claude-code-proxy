@@ -89,15 +89,24 @@ struct CacheModel {
 /// The access program the Codex CLI selects for Daybreak Blue.
 const DAYBREAK_BLUE_PROGRAM: &str = "daybreak_blue";
 
-/// Reads whether `available_access_programs.cyber` lists Daybreak Blue. Missing
-/// or malformed metadata is unknown, never an offer.
+/// `daybreak_availability` values with which the backend refuses the program
+/// for this account even though `cyber` lists it.
+const DAYBREAK_REFUSED: [&str; 2] = ["enrollment_required", "unavailable_for_model"];
+
+/// Reads whether `available_access_programs.cyber` lists Daybreak Blue and
+/// `daybreak_availability` does not refuse it. Missing or malformed metadata is
+/// unknown, never an offer.
 fn parse_daybreak(programs: Option<&serde_json::Value>) -> Option<bool> {
-    let cyber = programs?.get("cyber")?.as_array()?;
-    Some(
-        cyber
-            .iter()
-            .any(|program| program.as_str() == Some(DAYBREAK_BLUE_PROGRAM)),
-    )
+    let programs = programs?;
+    let cyber = programs.get("cyber")?.as_array()?;
+    let listed = cyber
+        .iter()
+        .any(|program| program.as_str() == Some(DAYBREAK_BLUE_PROGRAM));
+    let refused = programs
+        .get("daybreak_availability")
+        .and_then(serde_json::Value::as_str)
+        .is_some_and(|availability| DAYBREAK_REFUSED.contains(&availability));
+    Some(listed && !refused)
 }
 
 /// A malformed or unusable budget is ignored rather than hiding the model.
@@ -342,6 +351,25 @@ mod tests {
             (
                 "success: standard only",
                 Some(json!({"cyber":["standard"],"daybreak_availability":"unavailable_for_model"})),
+                Some(false),
+            ),
+            (
+                "success: availability field is optional",
+                Some(json!({"cyber":["standard","daybreak_blue"]})),
+                Some(true),
+            ),
+            (
+                "success: enrollment still required",
+                Some(
+                    json!({"cyber":["daybreak_blue"],"daybreak_availability":"enrollment_required"}),
+                ),
+                Some(false),
+            ),
+            (
+                "success: unavailable for the model",
+                Some(
+                    json!({"cyber":["daybreak_blue"],"daybreak_availability":"unavailable_for_model"}),
+                ),
                 Some(false),
             ),
             (
