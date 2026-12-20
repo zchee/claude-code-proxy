@@ -5,17 +5,23 @@ use super::{
 
 #[test]
 fn known_model_thinking_limits_preserve_all_levels_up_to_the_ceiling() {
-    use ThinkingLevel::{High, Low, Medium, Xhigh};
+    use ThinkingLevel::{High, Low, Medium, Minimal, Xhigh};
 
-    for (model, highest) in [
-        ("gemini-4-argon", High),
-        ("gemini-4-carbon", High),
-        ("gemini-4-hydrogen", Xhigh),
-        ("gemini-4-neon", Xhigh),
-        ("synthetic_unlisted", Xhigh),
+    for (model, lowest, highest) in [
+        ("gemini-4-argon", Low, High),
+        ("gemini-4-carbon", Low, High),
+        ("gemini-4-hydrogen", Low, Xhigh),
+        ("gemini-4-neon", Low, Xhigh),
+        ("gemini-helium", Minimal, Xhigh),
+        ("synthetic_unlisted", Low, Xhigh),
     ] {
-        for (requested, expected) in [(Low, Low), (Medium, Medium), (High, High), (Xhigh, highest)]
-        {
+        for (requested, expected) in [
+            (Minimal, lowest),
+            (Low, Low),
+            (Medium, Medium),
+            (High, High),
+            (Xhigh, highest),
+        ] {
             assert_eq!(
                 clamp_thinking(model, requested),
                 expected,
@@ -45,13 +51,14 @@ fn validates_model_id_syntax_but_not_membership_in_the_catalog() {
 }
 
 #[test]
-fn advertises_only_the_three_prefixed_gemini_models() {
+fn advertises_only_the_four_prefixed_gemini_models() {
     assert_eq!(
         advertised_models(),
         [
             "gemini/gemini-4-carbon",
             "gemini/gemini-4-hydrogen",
             "gemini/gemini-4-neon",
+            "gemini/gemini-helium",
         ],
     );
 }
@@ -75,7 +82,7 @@ fn advertised_models_have_limits() {
     for name in advertised_models() {
         let id = model_id(&name).expect("advertised model has valid prefix");
         assert!(
-            MODEL_LIMITS.iter().any(|(known, _, _)| *known == id),
+            MODEL_LIMITS.iter().any(|(known, _, _, _)| *known == id),
             "{name}"
         );
     }

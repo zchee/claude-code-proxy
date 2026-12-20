@@ -5,6 +5,18 @@ description: Release notes for claude-code-proxy.
 
 ## Unreleased
 
+- Gemini Helium, which Google released on 2026-12-18 as the successor to
+  Gemini 4 Hydrogen, is listed on Vertex AI as `gemini-helium` (bare or
+  `vertex/`, with a `-fast` Priority PayGo form) and on the Gemini API as
+  `gemini/gemini-helium`. It takes `minimal` through `xhigh` thinking; a
+  request with thinking disabled now asks Helium for `minimal` instead of
+  `low`. On Vertex AI Google serves it only in `global` and the `us`
+  multi-region; elsewhere set
+  `CCP_VERTEX_LOCATION_OVERRIDES=google/gemini-helium=global`. See the
+  [Vertex AI](https://claude-code-proxy.raine.dev/providers/vertex/) and
+  [Gemini API](https://claude-code-proxy.raine.dev/providers/gemini/)
+  provider pages.
+
 - The Google AI Ultra plan provider is removed: the `antigravity/...` models
   and the `claude-code-proxy antigravity ...` commands are gone, and an
   `antigravity/` model name no longer routes to any provider. Google's

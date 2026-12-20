@@ -247,8 +247,9 @@ fn thinking(
         .and_then(Value::as_str)
         == Some("disabled")
     {
-        // All documented Gemini 4 levels still reason; none is an off switch.
-        return Ok((Some(ThinkingLevel::Low), Some("none")));
+        // No documented level is an off switch. Minimal comes closest; a model that does not
+        // accept it receives its lowest level instead (see `clamp_thinking`).
+        return Ok((Some(ThinkingLevel::Minimal), Some("none")));
     }
     let level = match effort {
         Some("low") => ThinkingLevel::Low,

@@ -53,6 +53,14 @@ pub struct ModelSpec {
 
 /// The Gemini models on Vertex AI's model pages that this proxy registers.
 pub const MODELS: &[ModelSpec] = &[
+    // Google serves Gemini Helium only in the `global` and `us` locations; it
+    // keeps the configured location like every Gemini model, and the provider
+    // page says so.
+    ModelSpec {
+        id: "gemini-helium",
+        supports_minimal: true,
+        priority: true,
+    },
     ModelSpec {
         id: "gemini-4-argon",
         supports_minimal: false,
@@ -905,10 +913,11 @@ mod tests {
     use super::*;
 
     /// The registered models and whether each accepts `MINIMAL`, as listed on
-    /// the Vertex AI model pages: Gemini 4, 3.7 / 3.8 Flash and 3.8 Flash
-    /// Cyber take LOW to HIGH only, and 3.1 Pro Preview takes LOW / MEDIUM /
-    /// HIGH.
+    /// the Vertex AI model pages: Gemini Helium takes MINIMAL to XHIGH,
+    /// Gemini 4, 3.7 / 3.8 Flash and 3.8 Flash Cyber take LOW to HIGH only,
+    /// and 3.1 Pro Preview takes LOW / MEDIUM / HIGH.
     const EXPECTED: &[(&str, bool)] = &[
+        ("gemini-helium", true),
         ("gemini-4-argon", false),
         ("gemini-4-carbon", false),
         ("gemini-4-hydrogen", false),
@@ -956,6 +965,7 @@ mod tests {
     /// The registered models that have a `-fast` name. Each is on Google's
     /// list of models that support Priority PayGo.
     const EXPECTED_FAST: &[&str] = &[
+        "gemini-helium",
         "gemini-4-argon",
         "gemini-4-carbon",
         "gemini-4-hydrogen",
@@ -1083,7 +1093,7 @@ mod tests {
     #[test]
     fn advertised_models_are_the_registered_ids_bare_and_prefixed() {
         let advertised = advertised_models();
-        assert_eq!(advertised.len(), 73);
+        assert_eq!(advertised.len(), 77);
         for (id, _) in EXPECTED {
             assert!(advertised.contains(&id.to_string()), "{id}");
             assert!(advertised.contains(&format!("vertex/{id}")), "{id}");
@@ -1557,7 +1567,7 @@ mod tests {
         .unwrap();
         let endpoints = crate::config::resolve_vertex_endpoints(config.path());
         let listed = advertised_models_with(&endpoints);
-        assert_eq!(listed.len(), 74, "{listed:?}");
+        assert_eq!(listed.len(), 78, "{listed:?}");
         assert!(listed.iter().any(|name| name == "vertex/endpoint/my-llm"));
         assert!(!listed.iter().any(|name| name.contains("broken")));
         let mut sorted = listed.clone();
@@ -1892,14 +1902,14 @@ mod tests {
             ]
         );
         assert_eq!(Family::Claude.model_names().len(), 13);
-        assert_eq!(Family::Gemini.model_names().len(), 34);
+        assert_eq!(Family::Gemini.model_names().len(), 38);
         let every: usize = Family::ALL
             .into_iter()
             .map(|family| family.model_names().len())
             .sum();
         assert_eq!(
             every,
-            34 + EXPECTED_PARTNERS.len() + EXPECTED_OPEN_MODELS.len()
+            38 + EXPECTED_PARTNERS.len() + EXPECTED_OPEN_MODELS.len()
         );
         for (raw, family, ..) in EXPECTED_PARTNERS {
             assert!(family.model_names().contains(&raw.to_string()), "{raw}");

@@ -684,6 +684,8 @@ mod tests {
             ("gemini/gemini-4-neon[1m]", "gemini"),
             ("gemini/gemini-9-unlisted", "gemini"),
             ("gemini-4-neon", "vertex"),
+            ("gemini-helium", "vertex"),
+            ("gemini/gemini-helium", "gemini"),
             ("vertex/gemini-4-neon", "vertex"),
         ] {
             assert_eq!(
@@ -696,6 +698,12 @@ mod tests {
             registry
                 .provider_for_model("geminix/gemini-4-neon", None)
                 .is_none()
+        );
+        assert!(
+            registry
+                .provider_for_model("antigravity/gemini-4-neon", None)
+                .is_none(),
+            "the removed Google AI Ultra plan provider's prefix routes nowhere"
         );
         assert!(
             registry
@@ -715,7 +723,7 @@ mod tests {
             .iter()
             .filter(|model| !model.starts_with("vertex/endpoint/"))
             .count();
-        assert_eq!(registered, 73, "{advertised:?}");
+        assert_eq!(registered, 77, "{advertised:?}");
         for model in &advertised {
             assert_eq!(
                 registry.provider_for_model(model, None).unwrap().name(),
@@ -732,6 +740,8 @@ mod tests {
             "gemini-4-neon-fast[1m]",
             "vertex/gemini-4-carbon-fast",
             "vertex/google/gemini-4-hydrogen-fast",
+            "gemini-helium",
+            "gemini-helium-fast",
             // Not registered: the prefix still routes, and the provider
             // decides whether it can serve the name.
             "vertex/gemini-9-unreleased",

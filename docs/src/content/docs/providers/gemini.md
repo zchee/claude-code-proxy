@@ -67,13 +67,14 @@ The proxy never reads or writes `<config dir>/google-ai/`, the sign-in directory
 
 ## Models and thinking
 
-`claude-code-proxy models` lists three Gemini API models:
+`claude-code-proxy models` lists four Gemini API models:
 
 | Model | Thinking levels | Maximum output with upstream streaming off |
 | --- | --- | ---: |
 | `gemini/gemini-4-carbon` | `low`, `medium`, `high` | 32,768 |
 | `gemini/gemini-4-hydrogen` | `low`, `medium`, `high`, `xhigh` | 65,536 |
 | `gemini/gemini-4-neon` | `low`, `medium`, `high`, `xhigh` | 65,536 |
+| `gemini/gemini-helium` | `minimal`, `low`, `medium`, `high`, `xhigh` | 65,536 |
 
 The `gemini/` prefix selects this provider. After removing the prefix and any trailing `[1m]` hint (case-insensitive), the ID must contain 1–256 ASCII letters, digits, periods, underscores or hyphens. The proxy forwards valid unlisted IDs, but this does not mean Google supports them through Interactions. Bare registered Gemini IDs select Vertex AI. Gemini 4 Live and Live Translate are [Live API models](https://aistudio.google.com/docs/rate-limits); a `gemini/` name for either is still sent to Interactions, not to the Live API, which this provider does not implement.
 
@@ -83,13 +84,13 @@ The proxy maps valid reasoning settings in this order. An unrecognized string ef
 
 | Claude Code request | Interactions setting |
 | --- | --- |
-| `thinking.type: "disabled"` | `thinking_level: "low"`, `thinking_summaries: "none"` |
+| `thinking.type: "disabled"` | `thinking_level: "minimal"` for a model that accepts it, otherwise `"low"`; `thinking_summaries: "none"` |
 | `output_config.effort` set to `low`, `medium`, `high`, `xhigh` or `max` | Same level except `max` maps to `xhigh`; summaries set to `auto` |
 | No effort, `thinking.budget_tokens` set | `low` below 4,096, `medium` from 4,096 to 16,383, `high` from 16,384 to 32,767, `xhigh` from 32,768; summaries set to `auto` |
 | Neither effort nor budget; `thinking.type` is `adaptive` or `enabled` | Leave the level to Google; summaries set to `auto` |
 | No reasoning settings | Omit both fields |
 
-The proxy lowers levels that exceed a known model's ceiling. [Google's supported levels table](https://aistudio.google.com/docs/thinking) does not show a way to turn thinking off for these models. The proxy maps `disabled` to the lowest level and requests no summaries.
+The proxy lowers levels that exceed a known model's ceiling. [Google's supported levels table](https://aistudio.google.com/docs/thinking) does not show a way to turn thinking off for these models. The proxy maps `disabled` to the lowest level the model accepts and requests no summaries: `minimal` for Gemini Helium, `low` for the other listed models and for unlisted models, whose support for `minimal` the proxy cannot know.
 
 The proxy uses Claude Code's `max_tokens` as `max_output_tokens`, or 32,000 when `max_tokens` is absent or zero. It caps that value at 65,536 when upstream streaming is on, or the model's ceiling in the table when it is off. Unlisted models without a limits entry use the 65,536 cap in both modes and their requested thinking level is not clamped. For Carbon, [Google recommends](https://aistudio.google.com/docs/whats-new-gemini-4-carbon) a cap of at least 32,768 and longer HTTP timeouts for longer generations. That is tuning advice; the proxy does not raise the caller's cap.
 
