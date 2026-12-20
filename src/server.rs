@@ -99,12 +99,32 @@ fn apply_auto_review_model(
     let override_model = configured_model
         .filter(|model| !model.is_empty())
         .or((original_provider == "codex").then_some(CODEX_AUTO_REVIEW_MODEL))?;
+    let requested_model = body.model.clone()?;
     let route = AutoReviewRoute {
-        requested_model: body.model.clone()?,
-        override_model: override_model.to_string(),
+        override_model: daybreak_auto_review_model(override_model, &requested_model),
+        requested_model,
     };
     body.model = Some(route.override_model.clone());
     Some(route)
+}
+
+/// A Codex session that asked for Daybreak keeps it on its classifier
+/// requests: the reroute to a Codex model takes the `-daybreak` suffix along,
+/// and the Codex provider then sends the access program or refuses a model
+/// that does not offer it. A configured classifier on another provider has no
+/// Daybreak to keep.
+fn daybreak_auto_review_model(override_model: &str, requested_model: &str) -> String {
+    use crate::providers::codex::translate::model_allowlist::{
+        is_valid_model_for_codex, split_daybreak_suffix,
+    };
+    let requested = crate::registry::normalize_incoming_model(requested_model);
+    if split_daybreak_suffix(&requested).is_some()
+        && split_daybreak_suffix(override_model).is_none()
+        && is_valid_model_for_codex(override_model)
+    {
+        return format!("{override_model}-daybreak");
+    }
+    override_model.to_string()
 }
 
 fn apply_auto_review_effort(
@@ -2482,6 +2502,54 @@ mod auto_review_tests {
         assert_eq!(route.requested_model, "gpt-5.6-sol");
         assert_eq!(route.override_model, "gpt-6-luna");
         assert_eq!(classifier.model.as_deref(), Some("gpt-6-luna"));
+    }
+
+    #[test]
+    fn codex_daybreak_classifier_keeps_daybreak_on_a_codex_reroute_only() {
+        let tests = [
+            (
+                "success: default reroute keeps Daybreak",
+                "gpt-6-sol-daybreak[1m]",
+                None,
+                "gpt-6-luna-daybreak",
+            ),
+            (
+                "success: a configured Codex model keeps Daybreak",
+                "gpt-6-sol-daybreak",
+                Some("gpt-6-sol"),
+                "gpt-6-sol-daybreak",
+            ),
+            (
+                "success: an override that already asks for Daybreak is kept",
+                "gpt-6-sol-daybreak",
+                Some("gpt-6-luna-daybreak"),
+                "gpt-6-luna-daybreak",
+            ),
+            (
+                "success: a classifier on another provider has no Daybreak",
+                "gpt-6-sol-daybreak",
+                Some("grok-4.5"),
+                "grok-4.5",
+            ),
+            (
+                "success: a session without Daybreak is unchanged",
+                "gpt-6-sol",
+                None,
+                "gpt-6-luna",
+            ),
+        ];
+        for (name, requested, configured, expected) in tests {
+            let mut classifier = request(
+                "You are a security monitor for autonomous AI coding agents.",
+                false,
+                json!([]),
+            );
+            classifier.model = Some(requested.to_string());
+            let route = apply_auto_review_model(&mut classifier, false, configured, "codex")
+                .expect("classifier should be routed");
+            assert_eq!(route.override_model, expected, "{name}");
+            assert_eq!(classifier.model.as_deref(), Some(expected), "{name}");
+        }
     }
 
     #[test]
