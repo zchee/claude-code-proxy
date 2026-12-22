@@ -10,6 +10,13 @@ description: Release notes for claude-code-proxy.
   low, high or max effort like `kimi-k3.1-pro`. See the
   [Kimi provider page](https://claude-code-proxy.raine.dev/providers/kimi/).
 
+- Vertex AI lists Claude Opus 5.6 and Claude Sonnet 5.6, which Google
+  released on 2026-12-21, as `vertex/anthropic/claude-opus-5-6` and
+  `vertex/anthropic/claude-sonnet-5-6`. Google serves them only in
+  `global` and the `us` and `eu` multi-regions, and they accept adaptive
+  thinking only. See the
+  [Vertex AI provider page](https://claude-code-proxy.raine.dev/providers/vertex/#anthropic-claude).
+
 - Codex users can ask for OpenAI's Daybreak Blue access program by
   appending `-daybreak` to a model ID, such as `gpt-6-sol-daybreak`. Daybreak
   is no longer a model: the ChatGPT backend rejects `gpt-daybreak-blue-latest`

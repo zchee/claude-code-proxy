@@ -1182,7 +1182,7 @@ fn models_lists_vertex_after_opencode_with_its_served_models()
         .iter()
         .filter(|model| !model.starts_with("vertex/endpoint/"))
         .count();
-    assert_eq!(registered, 77, "{vertex}");
+    assert_eq!(registered, 79, "{vertex}");
     for model in [
         "gemini-helium",
         "gemini-4-argon",
@@ -1629,10 +1629,12 @@ fn models_lists_every_vertex_name_of_every_served_family() -> Result<(), Box<dyn
         "anthropic/claude-fable-5-2",
         "anthropic/claude-fable-5-1",
         "anthropic/claude-fable-5",
+        "anthropic/claude-opus-5-6",
         "anthropic/claude-opus-5-5",
         "anthropic/claude-opus-5",
         "anthropic/claude-opus-4-8",
         "anthropic/claude-opus-4-7",
+        "anthropic/claude-sonnet-5-6",
         "anthropic/claude-sonnet-5-5",
         "anthropic/claude-sonnet-5",
         "anthropic/claude-haiku-5-5",
@@ -1673,7 +1675,7 @@ fn models_lists_every_vertex_name_of_every_served_family() -> Result<(), Box<dyn
     expected.extend(partners.iter().map(|model| format!("vertex/{model}")));
     expected.extend(open_models.iter().map(|model| format!("vertex/{model}")));
     expected.sort_unstable();
-    assert_eq!(expected.len(), 77);
+    assert_eq!(expected.len(), 79);
     assert_eq!(listed, expected, "{vertex}");
     Ok(())
 }
@@ -2182,7 +2184,7 @@ fn models_lists_the_configured_vertex_endpoints_synthetic() -> Result<(), Box<dy
     assert!(names.contains(&"vertex/endpoint/my-llm"), "{line}");
     // An entry whose settings are invalid is not listed.
     assert!(!line.contains("in-global"), "{line}");
-    assert_eq!(names.len(), 78, "{line}");
+    assert_eq!(names.len(), 80, "{line}");
 
     let empty = TempDir::new()?;
     let line = vertex_line(empty.path())?;

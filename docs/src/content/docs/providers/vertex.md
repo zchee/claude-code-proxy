@@ -296,7 +296,7 @@ curl -sS http://127.0.0.1:18765/v1/messages -H 'content-type: application/json' 
 | Family | Registered names |
 | --- | --- |
 | Gemini | `gemini-helium`, `gemini-4-argon`, `gemini-4-carbon`, `gemini-4-hydrogen`, `gemini-4-neon`, `gemini-3.8-flash`, `gemini-3.8-flash-cyber`, `gemini-3.7-flash`, `gemini-3.5-flash`, `gemini-3.5-flash-lite`, `gemini-3.1-flash-lite`, `gemini-3.1-pro-preview`, `gemini-3-flash-preview`, and the [`-fast` names](#priority-paygo) `gemini-helium-fast`, `gemini-4-argon-fast`, `gemini-4-carbon-fast`, `gemini-4-hydrogen-fast`, `gemini-4-neon-fast`, `gemini-3.8-flash-cyber-fast`, each also as `vertex/<model-id>` |
-| Anthropic Claude | `vertex/anthropic/claude-fable-5-2`, `vertex/anthropic/claude-fable-5-1`, `vertex/anthropic/claude-fable-5`, `vertex/anthropic/claude-opus-5-5`, `vertex/anthropic/claude-opus-5`, `vertex/anthropic/claude-opus-4-8`, `vertex/anthropic/claude-opus-4-7`, `vertex/anthropic/claude-sonnet-5-5`, `vertex/anthropic/claude-sonnet-5`, `vertex/anthropic/claude-haiku-5-5`, `vertex/anthropic/claude-opus-4-6`, `vertex/anthropic/claude-sonnet-4-6`, `vertex/anthropic/claude-haiku-4-5@20251001` |
+| Anthropic Claude | `vertex/anthropic/claude-fable-5-2`, `vertex/anthropic/claude-fable-5-1`, `vertex/anthropic/claude-fable-5`, `vertex/anthropic/claude-opus-5-6`, `vertex/anthropic/claude-opus-5-5`, `vertex/anthropic/claude-opus-5`, `vertex/anthropic/claude-opus-4-8`, `vertex/anthropic/claude-opus-4-7`, `vertex/anthropic/claude-sonnet-5-6`, `vertex/anthropic/claude-sonnet-5-5`, `vertex/anthropic/claude-sonnet-5`, `vertex/anthropic/claude-haiku-5-5`, `vertex/anthropic/claude-opus-4-6`, `vertex/anthropic/claude-sonnet-4-6`, `vertex/anthropic/claude-haiku-4-5@20251001` |
 | xAI Grok | `vertex/xai/grok-4.7`, `vertex/xai/grok-4.6`, `vertex/xai/grok-4.20-reasoning`, `vertex/xai/grok-4.20-non-reasoning`, `vertex/xai/grok-4.3` |
 | OpenAI | `vertex/openai/gpt-6.3-astra`, `vertex/openai/gpt-6.2-astra`, `vertex/openai/gpt-6.2-sol`, `vertex/openai/gpt-6-astra`, `vertex/openai/gpt-6.1-sol`, `vertex/openai/gpt-6.1-terra`, `vertex/openai/gpt-6-luna` |
 | Meta Muse | `vertex/meta/muse-spark-1.3`, `vertex/meta/muse-wonder-1.0`, `vertex/meta/muse-ember-1.1`, `vertex/meta/muse-ember-1.0` |
@@ -422,9 +422,11 @@ https://aiplatform.googleapis.com/v1/projects/<project>/locations/<location>/pub
 
 The model ID goes into the URL as written, including an `@<date>` suffix such as `claude-haiku-4-5@20251001`. Every registered Claude model is generally available on Vertex AI, according to Google's model pages. `claude-opus-4-5@20251101` is no longer listed, because Google marks Claude Opus 4.5 as deprecated; the name still resolves and is sent as written.
 
+Claude Opus 5.6 and Sonnet 5.6 accept adaptive thinking only. The proxy sends the request's `thinking` setting unchanged, so `"thinking": {"type": "enabled", "budget_tokens": …}` gets Google's HTTP 400 for these two models.
+
 ### Claude location
 
-Claude uses the configured location, or an override for `anthropic` or `anthropic/<model-id>`. According to Google and Anthropic, Claude 4.7 and later (Fable, Opus 4.7, 4.8, 5 and 5.5, Sonnet 5 and 5.5, Haiku 5.5) are served only from `global` and the `us` and `eu` multi-regions, and Opus 4.6, Sonnet 4.6, Opus 4.5, and Haiku 4.5 from `global` and some regions such as `us-east5`, not from `us` or `eu`. The proxy does not check the combination; a location Google does not serve for the model gets Google's error.
+Claude uses the configured location, or an override for `anthropic` or `anthropic/<model-id>`. According to Google and Anthropic, Claude 4.7 and later (Fable, Opus 4.7, 4.8, 5, 5.5 and 5.6, Sonnet 5, 5.5 and 5.6, Haiku 5.5) are served only from `global` and the `us` and `eu` multi-regions, and Opus 4.6, Sonnet 4.6, Opus 4.5, and Haiku 4.5 from `global` and some regions such as `us-east5`, not from `us` or `eu`. The proxy does not check the combination; a location Google does not serve for the model gets Google's error.
 
 When the configured location is a region for Gemini, send Claude to `global`:
 

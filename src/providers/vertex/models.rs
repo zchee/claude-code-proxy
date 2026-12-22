@@ -385,10 +385,12 @@ pub const PARTNER_MODELS: &[PartnerModel] = &[
     partner(Family::Claude, "anthropic", "claude-fable-5-2"),
     partner(Family::Claude, "anthropic", "claude-fable-5-1"),
     partner(Family::Claude, "anthropic", "claude-fable-5"),
+    partner(Family::Claude, "anthropic", "claude-opus-5-6"),
     partner(Family::Claude, "anthropic", "claude-opus-5-5"),
     partner(Family::Claude, "anthropic", "claude-opus-5"),
     partner(Family::Claude, "anthropic", "claude-opus-4-8"),
     partner(Family::Claude, "anthropic", "claude-opus-4-7"),
+    partner(Family::Claude, "anthropic", "claude-sonnet-5-6"),
     partner(Family::Claude, "anthropic", "claude-sonnet-5-5"),
     partner(Family::Claude, "anthropic", "claude-sonnet-5"),
     partner(Family::Claude, "anthropic", "claude-haiku-5-5"),
@@ -1093,7 +1095,7 @@ mod tests {
     #[test]
     fn advertised_models_are_the_registered_ids_bare_and_prefixed() {
         let advertised = advertised_models();
-        assert_eq!(advertised.len(), 77);
+        assert_eq!(advertised.len(), 79);
         for (id, _) in EXPECTED {
             assert!(advertised.contains(&id.to_string()), "{id}");
             assert!(advertised.contains(&format!("vertex/{id}")), "{id}");
@@ -1150,6 +1152,14 @@ mod tests {
             LocationRule::Inherit,
         ),
         (
+            "vertex/anthropic/claude-opus-5-6",
+            Family::Claude,
+            WireFormat::AnthropicMessages,
+            "claude-opus-5-6",
+            "v1",
+            LocationRule::Inherit,
+        ),
+        (
             "vertex/anthropic/claude-opus-5-5",
             Family::Claude,
             WireFormat::AnthropicMessages,
@@ -1178,6 +1188,14 @@ mod tests {
             Family::Claude,
             WireFormat::AnthropicMessages,
             "claude-opus-4-7",
+            "v1",
+            LocationRule::Inherit,
+        ),
+        (
+            "vertex/anthropic/claude-sonnet-5-6",
+            Family::Claude,
+            WireFormat::AnthropicMessages,
+            "claude-sonnet-5-6",
             "v1",
             LocationRule::Inherit,
         ),
@@ -1567,7 +1585,7 @@ mod tests {
         .unwrap();
         let endpoints = crate::config::resolve_vertex_endpoints(config.path());
         let listed = advertised_models_with(&endpoints);
-        assert_eq!(listed.len(), 78, "{listed:?}");
+        assert_eq!(listed.len(), 80, "{listed:?}");
         assert!(listed.iter().any(|name| name == "vertex/endpoint/my-llm"));
         assert!(!listed.iter().any(|name| name.contains("broken")));
         let mut sorted = listed.clone();
@@ -1767,14 +1785,16 @@ mod tests {
 
     /// The Claude names of the Vertex AI model list, each under
     /// `vertex/anthropic/`.
-    const CLAUDE_NAMES: [&str; 13] = [
+    const CLAUDE_NAMES: [&str; 15] = [
         "vertex/anthropic/claude-fable-5-2",
         "vertex/anthropic/claude-fable-5-1",
         "vertex/anthropic/claude-fable-5",
+        "vertex/anthropic/claude-opus-5-6",
         "vertex/anthropic/claude-opus-5-5",
         "vertex/anthropic/claude-opus-5",
         "vertex/anthropic/claude-opus-4-8",
         "vertex/anthropic/claude-opus-4-7",
+        "vertex/anthropic/claude-sonnet-5-6",
         "vertex/anthropic/claude-sonnet-5-5",
         "vertex/anthropic/claude-sonnet-5",
         "vertex/anthropic/claude-haiku-5-5",
@@ -1901,7 +1921,7 @@ mod tests {
                 "vertex/mistralai/codestral-2",
             ]
         );
-        assert_eq!(Family::Claude.model_names().len(), 13);
+        assert_eq!(Family::Claude.model_names().len(), 15);
         assert_eq!(Family::Gemini.model_names().len(), 38);
         let every: usize = Family::ALL
             .into_iter()

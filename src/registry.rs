@@ -725,7 +725,7 @@ mod tests {
             .iter()
             .filter(|model| !model.starts_with("vertex/endpoint/"))
             .count();
-        assert_eq!(registered, 77, "{advertised:?}");
+        assert_eq!(registered, 79, "{advertised:?}");
         for model in &advertised {
             assert_eq!(
                 registry.provider_for_model(model, None).unwrap().name(),
