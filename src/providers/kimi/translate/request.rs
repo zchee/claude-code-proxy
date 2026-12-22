@@ -1180,24 +1180,52 @@ mod tests {
     }
 
     #[test]
-    fn k3_1_pro_highspeed_takes_the_k3_series_path() {
-        let req: MessagesRequest = serde_json::from_value(json!({
-            "model": "kimi-k3.1-pro-highspeed",
-            "system": "Be helpful.",
-            "messages": [{"role": "user", "content": "hi"}],
-            "output_config": {"effort": "max"}
-        }))
-        .unwrap();
-        let translated = translate_request(&req, TranslateOptions { session_id: None }).unwrap();
-        assert_eq!(translated.model, "k3.1-pro-highspeed");
-        assert_eq!(translated.reasoning_effort.as_deref(), Some("max"));
-        assert_eq!(translated.max_tokens, 1_048_576);
-        assert!(
-            !translated
-                .messages
-                .iter()
-                .any(|m| matches!(m, KimiMessage::System { .. }))
-        );
+    fn newer_k3_models_take_the_k3_series_path() {
+        for (name, upstream) in [
+            ("kimi-k3.2-flash", "k3.2-flash"),
+            ("kimi-k3.1-pro-highspeed", "k3.1-pro-highspeed"),
+        ] {
+            let req: MessagesRequest = serde_json::from_value(json!({
+                "model": name,
+                "system": "Be helpful.",
+                "messages": [{"role": "user", "content": "hi"}],
+                "output_config": {"effort": "max"}
+            }))
+            .unwrap();
+            let translated =
+                translate_request(&req, TranslateOptions { session_id: None }).unwrap();
+            assert_eq!(translated.model, upstream);
+            assert_eq!(
+                translated.reasoning_effort.as_deref(),
+                Some("max"),
+                "{name}"
+            );
+            assert_eq!(translated.max_tokens, 1_048_576, "{name}");
+            assert!(
+                !translated
+                    .messages
+                    .iter()
+                    .any(|m| matches!(m, KimiMessage::System { .. })),
+                "{name}"
+            );
+        }
+    }
+
+    /// Kimi Code answers HTTP 400 when K3.2 Flash or K3.1 Pro is asked to run
+    /// without thinking.
+    #[test]
+    fn disabled_thinking_is_still_sent_as_enabled() {
+        for model in ["kimi-k3.2-flash", "kimi-k3.1-pro", "kimi-for-coding"] {
+            let req: MessagesRequest = serde_json::from_value(json!({
+                "model": model,
+                "messages": [{"role": "user", "content": "hi"}],
+                "thinking": {"type": "disabled"}
+            }))
+            .unwrap();
+            let translated =
+                translate_request(&req, TranslateOptions { session_id: None }).unwrap();
+            assert_eq!(translated.thinking.unwrap().kind, "enabled", "{model}");
+        }
     }
 
     #[test]

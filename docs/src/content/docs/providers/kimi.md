@@ -24,10 +24,11 @@ The proxy accepts these names, following [Kimi Code's model table](https://www.k
 |---|---|---|
 | `kimi-for-coding`, `kimi-k2.6`, `k2.6` | `kimi-for-coding` | K2.8 Preview |
 | `kimi-for-coding-highspeed` | `kimi-for-coding-highspeed` | K2.7 Code Highspeed |
+| `kimi-k3.2-flash`, `k3.2-flash` | `k3.2-flash` | K3.2 Flash |
 | `kimi-k3.1-pro`, `k3.1-pro` | `k3.1-pro` | K3.1 Pro |
 | `kimi-k3.1-pro-highspeed`, `k3.1-pro-highspeed` | `k3.1-pro-highspeed` | K3.1 Pro Highspeed |
 
-`kimi-k2.6` and `k2.6` are kept as aliases of `kimi-for-coding` for existing configurations; Kimi now serves K2.8 Preview under that id. Kimi Code retires K3 (`k3`, `k3-256k`) on 2026-12-18, so the proxy no longer accepts `kimi-k3` or `k3`; use `kimi-k3.1-pro`. Which models and context sizes an account can use depends on its Kimi Code plan. Use `[1m]` as a Claude Code compaction hint only when the actual upstream context and your chosen threshold support it.
+`kimi-k2.6` and `k2.6` are kept as aliases of `kimi-for-coding` for existing configurations; Kimi now serves K2.8 Preview under that id. Kimi Code is retiring K3 (`k3`, `k3-256k`), so the proxy no longer accepts `kimi-k3` or `k3`; use `kimi-k3.1-pro` or `kimi-k3.2-flash`. Which models and context sizes an account can use depends on its Kimi Code plan. Use `[1m]` as a Claude Code compaction hint only when the actual upstream context and your chosen threshold support it.
 
 ```sh
 ANTHROPIC_MODEL=kimi-for-coding[1m]
@@ -36,7 +37,7 @@ ANTHROPIC_SMALL_FAST_MODEL=kimi-for-coding[1m]
 
 ## Reasoning
 
-Claude Code's `/effort` setting maps to Kimi `reasoning_effort` at `low`, `medium`, or `high`. The K3.1 Pro models take `low`, `high`, or `max` (default `high`). `kimi-for-coding-highspeed` has no adjustable effort, so the proxy sends no `reasoning_effort` for it. Returned reasoning streams into Claude Code thinking blocks. If the Anthropic request disables thinking, the proxy omits both Kimi reasoning controls.
+Claude Code's `/effort` setting maps to Kimi `reasoning_effort` at `low`, `medium`, or `high`. K3.2 Flash and the K3.1 Pro models take `low`, `high`, or `max` (default `high`). `kimi-for-coding-highspeed` has no adjustable effort, so the proxy sends no `reasoning_effort` for it. Returned reasoning streams into Claude Code thinking blocks. The proxy always asks Kimi for thinking, even when the Anthropic request disables it: K3.2 Flash and the K3.1 Pro models reject a request without thinking.
 
 ## Tools and multimodal input
 

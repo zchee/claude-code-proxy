@@ -5,6 +5,11 @@ description: Release notes for claude-code-proxy.
 
 ## Unreleased
 
+- Kimi users can select K3.2 Flash, which Kimi released on 2026-12-22, as
+  `kimi-k3.2-flash` or `k3.2-flash`. It has a 1M-token context and takes
+  low, high or max effort like `kimi-k3.1-pro`. See the
+  [Kimi provider page](https://claude-code-proxy.raine.dev/providers/kimi/).
+
 - Codex users can ask for OpenAI's Daybreak Blue access program by
   appending `-daybreak` to a model ID, such as `gpt-6-sol-daybreak`. Daybreak
   is no longer a model: the ChatGPT backend rejects `gpt-daybreak-blue-latest`

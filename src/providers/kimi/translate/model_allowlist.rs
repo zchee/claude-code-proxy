@@ -2,6 +2,7 @@ use std::collections::HashMap;
 
 pub const KIMI_DEFAULT_MODEL: &str = "kimi-for-coding";
 pub const KIMI_FOR_CODING_HIGHSPEED: &str = "kimi-for-coding-highspeed";
+const K3_2_FLASH: &str = "k3.2-flash";
 const K3_1_PRO: &str = "k3.1-pro";
 const K3_1_PRO_HIGHSPEED: &str = "k3.1-pro-highspeed";
 
@@ -24,6 +25,8 @@ static ALIAS_TARGETS: once_cell::sync::Lazy<HashMap<&'static str, &'static str>>
         m.insert("kimi-k2.6", KIMI_DEFAULT_MODEL);
         m.insert("k2.6", KIMI_DEFAULT_MODEL);
         m.insert(KIMI_FOR_CODING_HIGHSPEED, KIMI_FOR_CODING_HIGHSPEED);
+        m.insert("kimi-k3.2-flash", K3_2_FLASH);
+        m.insert(K3_2_FLASH, K3_2_FLASH);
         m.insert("kimi-k3.1-pro", K3_1_PRO);
         m.insert(K3_1_PRO, K3_1_PRO);
         m.insert("kimi-k3.1-pro-highspeed", K3_1_PRO_HIGHSPEED);
@@ -36,6 +39,7 @@ static ALIAS_TARGETS: once_cell::sync::Lazy<HashMap<&'static str, &'static str>>
 const ALLOWED_MODELS: &[&str] = &[
     KIMI_DEFAULT_MODEL,
     KIMI_FOR_CODING_HIGHSPEED,
+    K3_2_FLASH,
     K3_1_PRO,
     K3_1_PRO_HIGHSPEED,
 ];
@@ -52,7 +56,7 @@ pub fn resolve_model(model: &str) -> String {
 /// context, accept `low`/`high`/`max` reasoning effort, and are sent the system
 /// prompt inside the first user message.
 pub fn is_k3_series(model: &str) -> bool {
-    matches!(model, K3_1_PRO | K3_1_PRO_HIGHSPEED)
+    matches!(model, K3_2_FLASH | K3_1_PRO | K3_1_PRO_HIGHSPEED)
 }
 
 /// Whether Kimi Code rejects an adjustable reasoning effort for `model`.
@@ -121,6 +125,8 @@ mod tests {
             ("kimi-k2.6", "kimi-for-coding"),
             ("k2.6", "kimi-for-coding"),
             ("kimi-for-coding-highspeed", "kimi-for-coding-highspeed"),
+            ("kimi-k3.2-flash", "k3.2-flash"),
+            ("k3.2-flash", "k3.2-flash"),
             ("kimi-k3.1-pro", "k3.1-pro"),
             ("k3.1-pro", "k3.1-pro"),
             ("kimi-k3.1-pro-highspeed", "k3.1-pro-highspeed"),
@@ -152,6 +158,7 @@ mod tests {
 
     #[test]
     fn k3_series_detected() {
+        assert!(is_k3_series("k3.2-flash"));
         assert!(is_k3_series("k3.1-pro"));
         assert!(is_k3_series("k3.1-pro-highspeed"));
         assert!(!is_k3_series("k3"));
@@ -164,6 +171,7 @@ mod tests {
         assert!(has_fixed_effort("kimi-for-coding-highspeed"));
         assert!(!has_fixed_effort("kimi-for-coding"));
         assert!(!has_fixed_effort("k3.1-pro-highspeed"));
+        assert!(!has_fixed_effort("k3.2-flash"));
     }
 
     #[test]
